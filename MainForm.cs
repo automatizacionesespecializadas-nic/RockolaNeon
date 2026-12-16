@@ -412,12 +412,8 @@ sealed class MainForm : Form
     {
         if (_visible.Count == 0)
             return;
-        var next = _albumIndex < 0 ? 0 : _albumIndex + delta;
-        if (next < 0)
-            next = _visible.Count - 1;
-        if (next >= _visible.Count)
-            next = 0;
-        _albumIndex = next;
+        var current = _albumIndex < 0 ? 0 : _albumIndex;
+        _albumIndex = ((current + delta) % _visible.Count + _visible.Count) % _visible.Count;
         _trackIndex = 0;
         BindSelection();
     }
