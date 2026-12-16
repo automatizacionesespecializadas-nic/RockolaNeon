@@ -380,6 +380,19 @@ sealed class MainForm : Form
     {
         _overlay = false;
         _alphabetCarousel.Visible = false;
+
+        // Al cerrar el buscador se restaura el catálogo completo y se conserva
+        // el álbum seleccionado siempre que siga existiendo en la lista.
+        if (_letterIndex != 0)
+        {
+            _letterIndex = 0;
+            Rebuild(jumpToStart: false);
+        }
+
+        if (_carouselSkin)
+            _albumCarousel.BringToFront();
+        else
+            _matrix.BringToFront();
     }
 
     void Move(int delta)
