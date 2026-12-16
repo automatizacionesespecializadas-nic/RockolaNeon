@@ -111,6 +111,34 @@ sealed class AlbumMatrixControl : NeonControl
         graphics.DrawString("↑ ↓ MOVER      ENTER / TAB  PISTAS      ← → A–Z      F1  VISTA", Palette.Small, muted, new RectangleF(12, Height - 34, Width - 24, 22), Palette.Center);
     }
 
+    static void DrawFittedLabel(Graphics graphics, string text, Font baseFont, Brush brush, RectangleF bounds)
+    {
+        if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
+            return;
+
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None,
+            FormatFlags = StringFormatFlags.LineLimit
+        };
+
+        for (var size = baseFont.Size; size >= 6f; size -= 0.5f)
+        {
+            using var font = Palette.FontOf(baseFont.FontFamily.Name, size, baseFont.Style);
+            var measured = graphics.MeasureString(text, font, new SizeF(bounds.Width, bounds.Height), format);
+            if (measured.Height <= bounds.Height + 1)
+            {
+                graphics.DrawString(text, font, brush, bounds, format);
+                return;
+            }
+        }
+
+        using var minimum = Palette.FontOf(baseFont.FontFamily.Name, 6f, baseFont.Style);
+        graphics.DrawString(text, minimum, brush, bounds, format);
+    }
+
     void DrawCard(Graphics graphics, Album album, RectangleF bounds, bool selected, bool hover)
     {
         var glow = 0.55f + 0.45f * MathF.Sin(Phase);
@@ -123,8 +151,8 @@ sealed class AlbumMatrixControl : NeonControl
             Palette.Corners(graphics, RectangleF.Inflate(bounds, -8, -8), accent, 18 + 6 * glow);
 
         var pad = Math.Max(12f, bounds.Width * 0.04f);
-        var textHeight = Math.Max(68f, bounds.Height * 0.30f);
-        var coverSize = Math.Min(bounds.Width - pad * 2, bounds.Height - textHeight - pad * 1.4f);
+        var textHeight = Math.Max(84f, bounds.Height * 0.36f);
+        var coverSize = Math.Max(1f, Math.Min(bounds.Width - pad * 2, bounds.Height - textHeight - pad * 1.4f));
         var cover = new RectangleF(bounds.X + (bounds.Width - coverSize) / 2f, bounds.Y + pad * 0.7f, coverSize, coverSize);
 
         using (var clip = Palette.Round(cover, 12))
@@ -152,13 +180,20 @@ sealed class AlbumMatrixControl : NeonControl
         using (var pen = new Pen(Color.FromArgb(selected ? 200 : 80, accent), selected ? 2f : 1f))
             graphics.DrawPath(pen, rim);
 
-        var text = new RectangleF(bounds.X + pad, cover.Bottom + 8, bounds.Width - pad * 2, bounds.Bottom - cover.Bottom - 14);
+        var text = new RectangleF(bounds.X + pad, cover.Bottom + 6, bounds.Width - pad * 2, bounds.Bottom - cover.Bottom - pad);
         using var titleBrush = new SolidBrush(Palette.Ink);
         using var artistBrush = new SolidBrush(selected ? Palette.Cyan : Palette.Muted);
         using var metaBrush = new SolidBrush(Palette.Muted);
-        graphics.DrawString(album.Title, Palette.Title, titleBrush, new RectangleF(text.X, text.Y, text.Width, 24), Palette.Ellipsis);
-        graphics.DrawString(album.Artist, Palette.Body, artistBrush, new RectangleF(text.X, text.Y + 24, text.Width, 20), Palette.Ellipsis);
-        graphics.DrawString(album.Subtitle, Palette.Small, metaBrush, new RectangleF(text.X, text.Y + 46, text.Width, 18), Palette.Ellipsis);
+        const float titleHeight = 34f;
+        const float artistHeight = 30f;
+        DrawFittedLabel(graphics, album.Title, Palette.Title, titleBrush,
+            new RectangleF(text.X, text.Y, text.Width, titleHeight));
+        DrawFittedLabel(graphics, album.Artist, Palette.Body, artistBrush,
+            new RectangleF(text.X, text.Y + titleHeight, text.Width, artistHeight));
+        var metaY = text.Y + titleHeight + artistHeight;
+        var metaHeight = Math.Max(14f, text.Bottom - metaY);
+        graphics.DrawString(album.Subtitle, Palette.Small, metaBrush,
+            new RectangleF(text.X, metaY, text.Width, metaHeight), Palette.Ellipsis);
     }
 
     RectangleF CardRect(int slot)
