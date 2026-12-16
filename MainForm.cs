@@ -202,8 +202,8 @@ sealed class MainForm : Form
         }
         else if (e.KeyCode is Keys.Up or Keys.Down)
         {
-            MoveTrack(e.KeyCode == Keys.Up ? -1 : 1);
             SetZone(FocusZone.Tracks);
+            MoveTrack(e.KeyCode == Keys.Up ? -1 : 1);
             TouchOverlay();
             e.Handled = true;
         }
