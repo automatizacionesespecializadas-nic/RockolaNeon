@@ -4,7 +4,8 @@ namespace RockolaNeon.Services;
 
 static class MusicLibrary
 {
-    static readonly string[] AudioExtensions = [".mp3", ".wav", ".flac", ".wma", ".aac", ".m4a"];
+    static readonly string[] AudioExtensions = [".mp3", ".wav", ".flac", ".wma", ".aac", ".m4a", ".ogg", ".opus", ".aiff", ".aif", ".ape", ".ac3", ".dts", ".amr"];
+    static readonly string[] VideoExtensions = [".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm", ".mpeg", ".mpg", ".ts", ".3gp", ".ogv", ".flv", ".vob", ".m2ts"];
     static readonly string[] CoverNames = ["folder.jpg", "folder.jpeg", "folder.png", "cover.jpg", "cover.jpeg", "cover.png", "front.jpg", "album.jpg", "artwork.jpg"];
 
     public static LibraryLoad Load()
@@ -75,7 +76,8 @@ static class MusicLibrary
         foreach (var path in files.OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase))
         {
             var ext = Path.GetExtension(path);
-            if (!AudioExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
+            if (!AudioExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase) &&
+                !VideoExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
                 continue;
 
             try
@@ -133,8 +135,9 @@ static class MusicLibrary
         var duration = TimeSpan.Zero;
         byte[]? picture = null;
 
-        using (var tags = TagLib.File.Create(path))
+        try
         {
+            using var tags = TagLib.File.Create(path);
             if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
                 title = tags.Tag.Title.Trim();
             if (tags.Tag.Performers is { Length: > 0 })
@@ -149,6 +152,10 @@ static class MusicLibrary
                 duration = tags.Properties.Duration;
             if (tags.Tag.Pictures is { Length: > 0 })
                 picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
+        }
+        catch
+        {
+            // Algunos contenedores de video no exponen etiquetas compatibles; el archivo sigue en el catálogo.
         }
 
         var directory = Path.GetDirectoryName(path) ?? root;
@@ -179,6 +186,7 @@ static class MusicLibrary
             Number = number,
             Duration = duration,
             FilePath = path,
+            IsVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
             DemoSeed = path.GetHashCode()
         });
     }

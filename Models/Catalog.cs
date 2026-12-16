@@ -21,7 +21,9 @@ sealed class Track
     public TimeSpan Duration { get; set; }
     public string? FilePath { get; init; }
     public int DemoSeed { get; init; }
+    public bool IsVideo { get; init; }
     public bool IsDemo => string.IsNullOrEmpty(FilePath);
+    public string MediaLabel => IsVideo ? "VIDEO" : "AUDIO";
 
     public string Clock => Format(Duration);
 
@@ -54,6 +56,7 @@ sealed class QueueItem
 {
     public required Album Album { get; init; }
     public required Track Track { get; init; }
+    public bool IsPriority { get; init; }
 }
 
 sealed class PlaybackView
@@ -69,6 +72,7 @@ sealed class PlaybackView
     public string Next { get; init; } = "";
     public int QueueLeft { get; init; }
     public bool Demo { get; init; }
+    public bool IsVideo { get; init; }
     public string Status { get; init; } = "";
     public float Phase { get; init; }
     public float Glow { get; init; }

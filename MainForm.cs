@@ -1,3 +1,4 @@
+using LibVLCSharp.WinForms;
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
@@ -12,11 +13,14 @@ sealed class MainForm : Form
     readonly AudioEngine _audio = new();
     readonly AlbumMatrixControl _matrix = new();
     readonly TrackListControl _tracks = new();
+    readonly VideoView _video = new();
     readonly NowPlayingControl _now = new();
     readonly AlphabetCarousel _carousel = new();
     readonly System.Windows.Forms.Timer _timer;
     readonly List<Album> _visible = [];
     readonly List<QueueItem> _queue = [];
+    readonly List<QueueItem> _priorityQueue = [];
+    QueueItem? _currentPriority;
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -51,7 +55,11 @@ sealed class MainForm : Form
 
         _carousel.Letters = Letters;
         _carousel.Visible = false;
+        _video.MediaPlayer = _audio.MediaPlayer;
+        _video.Visible = false;
+        _video.BackColor = Color.Black;
         Controls.Add(_matrix);
+        Controls.Add(_video);
         Controls.Add(_tracks);
         Controls.Add(_now);
         Controls.Add(_carousel);
@@ -109,6 +117,7 @@ sealed class MainForm : Form
     {
         _timer.Stop();
         _timer.Dispose();
+        _video.MediaPlayer = null;
         _audio.Dispose();
         _library.DisposeCovers();
         base.OnFormClosed(e);
@@ -230,7 +239,18 @@ sealed class MainForm : Form
 
         _matrix.Bounds = new Rectangle(gap, top, leftW, bottom - top);
         _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
-        _tracks.Bounds = new Rectangle(rightX, top, rightW, Math.Max(80, _now.Top - top - gap));
+        var rightAvailable = Math.Max(100, _now.Top - top - gap);
+        if (_video.Visible)
+        {
+            var videoH = Math.Clamp((int)(rightAvailable * 0.40), 110, 340);
+            _video.Bounds = new Rectangle(rightX, top, rightW, videoH);
+            _tracks.Bounds = new Rectangle(rightX, top + videoH + gap, rightW, Math.Max(80, rightAvailable - videoH - gap));
+        }
+        else
+        {
+            _video.Bounds = new Rectangle(rightX, top, rightW, 1);
+            _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
+        }
 
         var carouselW = Math.Min(980, ClientSize.Width - 80);
         _carousel.Bounds = new Rectangle((ClientSize.Width - carouselW) / 2, (ClientSize.Height - 240) / 2, carouselW, 240);
@@ -415,6 +435,8 @@ sealed class MainForm : Form
 
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         _queue.Clear();
+        _priorityQueue.Clear();
+        _currentPriority = null;
         for (var i = _trackIndex; i < album.Tracks.Count; i++)
             _queue.Add(new QueueItem { Album = album, Track = album.Tracks[i] });
         _queuePos = 0;
@@ -422,11 +444,41 @@ sealed class MainForm : Form
         StartQueue();
     }
 
+    // Las solicitudes prioritarias se agregan después de la pista actual; nunca la interrumpen.
+    public void EnqueuePriority(Album album, Track track)
+    {
+        if (!album.Tracks.Contains(track))
+            return;
+
+        _priorityQueue.Add(new QueueItem { Album = album, Track = track, IsPriority = true });
+        if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
+        {
+            _currentPriority = _priorityQueue[0];
+            _priorityQueue.RemoveAt(0);
+            StartQueue();
+        }
+        else
+        {
+            PublishNow();
+        }
+    }
+
+    QueueItem? CurrentItem => _currentPriority ??
+        (_queuePos >= 0 && _queuePos < _queue.Count ? _queue[_queuePos] : null);
+
+    QueueItem? NextItem => _priorityQueue.Count > 0
+        ? _priorityQueue[0]
+        : (_queuePos + 1 >= 0 && _queuePos + 1 < _queue.Count ? _queue[_queuePos + 1] : null);
+
     void StartQueue()
     {
-        if (_queuePos < 0 || _queuePos >= _queue.Count)
+        var current = CurrentItem;
+        if (current == null)
             return;
-        _error = _audio.Play(_queue[_queuePos].Track);
+
+        _error = _audio.Play(current.Track);
+        _video.Visible = current.Track.IsVideo;
+        LayoutChrome();
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
         PublishNow();
@@ -448,39 +500,67 @@ sealed class MainForm : Form
 
     void AdvanceQueue()
     {
-        if (_queuePos + 1 < _queue.Count)
+        if (_currentPriority != null)
+        {
+            _currentPriority = null;
+            if (_priorityQueue.Count > 0)
+            {
+                _currentPriority = _priorityQueue[0];
+                _priorityQueue.RemoveAt(0);
+                StartQueue();
+                return;
+            }
+            _queuePos++;
+        }
+        else if (_priorityQueue.Count > 0)
+        {
+            _currentPriority = _priorityQueue[0];
+            _priorityQueue.RemoveAt(0);
+            StartQueue();
+            return;
+        }
+        else
         {
             _queuePos++;
+        }
+
+        if (_queuePos >= 0 && _queuePos < _queue.Count)
+        {
             StartQueue();
             return;
         }
 
+        _queuePos = -1;
+        _audio.Stop();
+        _video.Visible = false;
+        LayoutChrome();
+        _tracks.NowPlaying = null;
+        _tracks.Invalidate();
         PublishNow();
     }
 
     bool IsQueued(Track track)
     {
+        if (_priorityQueue.Any(item => ReferenceEquals(item.Track, track)))
+            return true;
         for (var i = _queuePos + 1; i < _queue.Count; i++)
         {
             if (ReferenceEquals(_queue[i].Track, track))
                 return true;
         }
-
         return false;
     }
 
     Track? PlayingTrackIfVisible()
     {
-        if (_queuePos < 0 || _queuePos >= _queue.Count)
-            return null;
-        var item = _queue[_queuePos];
-        return SelectedAlbum?.Id == item.Album.Id ? item.Track : null;
+        var item = CurrentItem;
+        return item != null && SelectedAlbum?.Id == item.Album.Id ? item.Track : null;
     }
 
     void PublishNow(float? glow = null)
     {
-        QueueItem? current = _queuePos >= 0 && _queuePos < _queue.Count ? _queue[_queuePos] : null;
-        QueueItem? next = current != null && _queuePos + 1 < _queue.Count ? _queue[_queuePos + 1] : null;
+        QueueItem? current = CurrentItem;
+        QueueItem? next = NextItem;
         var duration = current?.Track.Duration ?? TimeSpan.Zero;
         if (_audio.Length > TimeSpan.Zero)
             duration = _audio.Length;
@@ -496,8 +576,9 @@ sealed class MainForm : Form
             Active = current != null && (_audio.IsPlaying || _audio.IsPaused),
             Paused = _audio.IsPaused,
             Next = next?.Track.Title ?? "",
-            QueueLeft = Math.Max(0, _queue.Count - _queuePos - 1),
+            QueueLeft = _priorityQueue.Count + Math.Max(0, _queue.Count - _queuePos - 1),
             Demo = current?.Track.IsDemo == true,
+            IsVideo = current?.Track.IsVideo == true,
             Status = _error ?? "",
             Phase = _phase,
             Glow = glow ?? (0.5f + 0.5f * MathF.Sin(_phase))

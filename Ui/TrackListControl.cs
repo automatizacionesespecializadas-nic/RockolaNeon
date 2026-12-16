@@ -153,9 +153,16 @@ sealed class TrackListControl : NeonControl
         using var timeBrush = new SolidBrush(Palette.Muted);
         var number = new RectangleF(bounds.X + 28, bounds.Y, 42, bounds.Height);
         graphics.DrawString(track.Number.ToString("00"), Palette.Mono, numberBrush, number, Palette.Center);
+        var mediaBadge = new RectangleF(bounds.X + 74, bounds.Y + 18, 54, 24);
+        var mediaColor = track.IsVideo ? Palette.Magenta : Palette.Cyan;
+        Palette.FillRound(graphics, mediaBadge, 8, Color.FromArgb(38, mediaColor));
+        using (var mediaBrush = new SolidBrush(mediaColor))
+            graphics.DrawString(track.MediaLabel, Palette.SmallBold, mediaBrush, mediaBadge, Palette.Center);
+
         var queued = IsQueued?.Invoke(track) == true;
-        var titleWidth = bounds.Width - (queued ? 196 : 130);
-        graphics.DrawString(track.Title, selected ? Palette.TrackBold : Palette.Track, nameBrush, new RectangleF(bounds.X + 74, bounds.Y, titleWidth, bounds.Height), Palette.LeftMiddle);
+        var titleX = mediaBadge.Right + 8;
+        var titleWidth = Math.Max(0, bounds.Right - titleX - (queued ? 196 : 130));
+        graphics.DrawString(track.Title, selected ? Palette.TrackBold : Palette.Track, nameBrush, new RectangleF(titleX, bounds.Y, titleWidth, bounds.Height), Palette.LeftMiddle);
         if (queued)
         {
             var badge = new RectangleF(bounds.Right - 168, bounds.Y + 18, 62, 24);
