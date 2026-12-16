@@ -12,7 +12,54 @@ sealed class AlbumCarouselControl : NeonControl
     public void SetAlbums(IReadOnlyList<Album> albums)
     {
         _albums = albums.ToArray();
+        SelectedIndex = _albums.Length == 0 ? -1 : Math.Clamp(SelectedIndex, 0, _albums.Length - 1);
         Invalidate();
+    }
+
+    IEnumerable<int> VisibleOffsets()
+    {
+        if (_albums.Length <= 1)
+        {
+            yield return 0;
+            yield break;
+        }
+
+        var extent = Math.Min(2, _albums.Length / 2);
+        for (var offset = -extent; offset <= extent; offset++)
+            yield return offset;
+    }
+
+    int AlbumIndexAtOffset(int offset)
+    {
+        var selected = Math.Clamp(SelectedIndex, 0, _albums.Length - 1);
+        return (selected + offset % _albums.Length + _albums.Length) % _albums.Length;
+    }
+
+    static void DrawFittedText(Graphics graphics, string text, Font baseFont, Brush brush, RectangleF bounds)
+    {
+        if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
+            return;
+
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None
+        };
+
+        for (var size = baseFont.Size; size >= 6.5f; size -= 0.5f)
+        {
+            using var font = Palette.FontOf(baseFont.FontFamily.Name, size, baseFont.Style);
+            var measured = graphics.MeasureString(text, font, new SizeF(bounds.Width, bounds.Height), format);
+            if (measured.Width <= bounds.Width + 1 && measured.Height <= bounds.Height + 1)
+            {
+                graphics.DrawString(text, font, brush, bounds, format);
+                return;
+            }
+        }
+
+        using var minimum = Palette.FontOf(baseFont.FontFamily.Name, 6.5f, baseFont.Style);
+        graphics.DrawString(text, minimum, brush, bounds, format);
     }
 
     protected override void OnMouseClick(MouseEventArgs e)
@@ -30,10 +77,9 @@ sealed class AlbumCarouselControl : NeonControl
         var cardW = Math.Min(Width * 0.34f, Height * 0.78f);
         var cardH = Math.Min(Height * 0.78f, cardW * 1.15f);
         var gap = cardW * 0.16f;
-        for (var offset = -2; offset <= 2; offset++)
+        foreach (var offset in VisibleOffsets())
         {
-            var index = SelectedIndex + offset;
-            if (index < 0 || index >= _albums.Length) continue;
+            var index = AlbumIndexAtOffset(offset);
             var scale = offset == 0 ? 1f : 0.78f;
             var w = cardW * scale;
             var h = cardH * scale;
@@ -65,10 +111,9 @@ sealed class AlbumCarouselControl : NeonControl
         var cardH = Math.Min(Height * 0.78f, cardW * 1.15f);
         var gap = cardW * 0.16f;
 
-        for (var offset = -2; offset <= 2; offset++)
+        foreach (var offset in VisibleOffsets())
         {
-            var index = SelectedIndex + offset;
-            if (index < 0 || index >= _albums.Length) continue;
+            var index = AlbumIndexAtOffset(offset);
             var selected = offset == 0;
             var scale = selected ? 1f : 0.78f;
             var w = cardW * scale;
@@ -81,7 +126,8 @@ sealed class AlbumCarouselControl : NeonControl
                 Palette.GlowRound(g, rect, 18, Palette.Cyan, 0.7f + 0.3f * MathF.Sin(Phase), true);
 
             var pad = Math.Max(8, w * 0.06f);
-            var cover = new RectangleF(x + pad, y + pad, w - pad * 2, w - pad * 2);
+            var coverSize = Math.Max(1, w - pad * 2 - 18);
+            var cover = new RectangleF(x + (w - coverSize) / 2f, y + pad, coverSize, coverSize);
             using (var path = Palette.Round(cover, 12))
             {
                 g.SetClip(path);
@@ -103,11 +149,11 @@ sealed class AlbumCarouselControl : NeonControl
 
             using var title = new SolidBrush(Palette.Ink);
             using var artist = new SolidBrush(selected ? Palette.Cyan : Palette.Muted);
-            var textY = cover.Bottom + 8;
-            g.DrawString(_albums[index].Title, selected ? Palette.Title : Palette.BodyBold, title,
-                new RectangleF(x + pad, textY, w - pad * 2, 25), Palette.Ellipsis);
-            g.DrawString(_albums[index].Artist, Palette.Small, artist,
-                new RectangleF(x + pad, textY + 25, w - pad * 2, 20), Palette.Ellipsis);
+            var textY = cover.Bottom + 6;
+            DrawFittedText(g, _albums[index].Title, selected ? Palette.Title : Palette.BodyBold, title,
+                new RectangleF(x + pad, textY, w - pad * 2, 22));
+            DrawFittedText(g, _albums[index].Artist, Palette.Small, artist,
+                new RectangleF(x + pad, textY + 22, w - pad * 2, 18));
         }
 
         using var muted = new SolidBrush(Palette.Muted);
