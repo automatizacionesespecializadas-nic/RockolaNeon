@@ -26,6 +26,7 @@ sealed class MainForm : Form
     readonly List<QueueItem> _queue = [];
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
+    int _credits;
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -90,7 +91,7 @@ sealed class MainForm : Form
         {
             _trackIndex = index;
             SetZone(FocusZone.Tracks);
-            PlaySelected();
+            EnqueueSelectedTrack();
         };
         _tracks.WheelStep += (_, delta) =>
         {
@@ -166,7 +167,7 @@ sealed class MainForm : Form
                 else if (_zone == FocusZone.Albums)
                     SetZone(FocusZone.Tracks);
                 else
-                    PlaySelected();
+                    EnqueueSelectedTrack();
                 BindSelection();
                 return true;
             case Keys.Escape:
@@ -191,6 +192,10 @@ sealed class MainForm : Form
                 SetZone(FocusZone.Tracks);
                 MoveTrack(key == Keys.Up ? -1 : 1);
                 TouchOverlay();
+                return true;
+            case Keys.Add:
+            case Keys.Oemplus:
+                AddCredit();
                 return true;
             case Keys.Space:
                 _audio.TogglePause();
@@ -507,21 +512,44 @@ sealed class MainForm : Form
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
 
-    void PlaySelected()
+    void AddCredit()
+    {
+        _credits++;
+        _error = null;
+        PublishNow();
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
+    void EnqueueSelectedTrack()
     {
         var album = SelectedAlbum;
         if (album == null || album.Tracks.Count == 0)
             return;
 
+        if (_credits <= 0)
+        {
+            _error = "SIN CRÉDITOS · PULSA + PARA AGREGAR";
+            PublishNow();
+            return;
+        }
+
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
-        _queue.Clear();
-        _priorityQueue.Clear();
-        _currentPriority = null;
-        for (var i = _trackIndex; i < album.Tracks.Count; i++)
-            _queue.Add(new QueueItem { Album = album, Track = album.Tracks[i] });
-        _queuePos = 0;
+        var track = album.Tracks[_trackIndex];
+        _queue.Add(new QueueItem { Album = album, Track = track });
+        _credits--;
         _error = null;
-        StartQueue();
+
+        if (CurrentItem == null)
+        {
+            _queuePos = 0;
+            StartQueue();
+        }
+        else
+        {
+            PublishNow();
+        }
+
+        _tracks.Invalidate();
     }
 
     // Las solicitudes prioritarias se agregan después de la pista actual; nunca la interrumpen.
@@ -664,7 +692,8 @@ sealed class MainForm : Form
             IsVideo = current?.Track.IsVideo == true,
             Status = _error ?? "",
             Phase = _phase,
-            Glow = glow ?? (0.5f + 0.5f * MathF.Sin(_phase))
+            Glow = glow ?? (0.5f + 0.5f * MathF.Sin(_phase)),
+            Credits = _credits
         };
         _now.Invalidate();
     }
