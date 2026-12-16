@@ -127,7 +127,7 @@ sealed class TrackListControl : NeonControl
             DrawThumb(graphics);
         }
 
-        graphics.DrawString("↑ ↓ PISTA      ENTER REPRODUCIR      TAB ÁLBUMES      ESPACIO PAUSA", Palette.Small, muted, new RectangleF(12, Height - 30, Width - 24, 20), Palette.Center);
+        graphics.DrawString("↑ ↓ ELEGIR PISTA   ENTER / DOBLE CLIC: AÑADIR A COLA   +: CRÉDITO", Palette.Small, muted, new RectangleF(12, Height - 30, Width - 24, 20), Palette.Center);
     }
 
     void DrawRow(Graphics graphics, Track track, int index, RectangleF bounds)
