@@ -15,7 +15,12 @@ sealed class MainForm : Form
     readonly TrackListControl _tracks = new();
     readonly VideoView _video = new();
     readonly NowPlayingControl _now = new();
-    readonly AlphabetCarousel _carousel = new();
+    readonly AlphabetCarousel _alphabetCarousel = new();
+    readonly AlbumCarouselControl _albumCarousel = new();
+    readonly System.Windows.Forms.Timer _arrowHoldTimer;
+    Keys _heldArrow;
+    bool _longArrowTriggered;
+    bool _carouselSkin;
     readonly System.Windows.Forms.Timer _timer;
     readonly List<Album> _visible = [];
     readonly List<QueueItem> _queue = [];
@@ -53,8 +58,10 @@ sealed class MainForm : Form
         _library = MusicLibrary.Load();
         _audio.Finished += OnAudioFinished;
 
-        _carousel.Letters = Letters;
-        _carousel.Visible = false;
+        _alphabetCarousel.Letters = Letters;
+        _alphabetCarousel.Visible = false;
+        _albumCarousel.Visible = false;
+        _albumCarousel.AlbumSelected += (_, index) => SelectAlbum(index, FocusZone.Tracks);
         _video.MediaPlayer = _audio.MediaPlayer;
         _video.Visible = false;
         _video.BackColor = Color.Black;
@@ -62,7 +69,8 @@ sealed class MainForm : Form
         Controls.Add(_video);
         Controls.Add(_tracks);
         Controls.Add(_now);
-        Controls.Add(_carousel);
+        Controls.Add(_alphabetCarousel);
+        Controls.Add(_albumCarousel);
 
         _matrix.ItemClicked += (_, index) => SelectAlbum(index, FocusZone.Albums);
         _matrix.ItemDoubleClicked += (_, index) => SelectAlbum(index, FocusZone.Tracks);
@@ -91,6 +99,17 @@ sealed class MainForm : Form
         };
         _tracks.IsQueued = IsQueued;
 
+        _arrowHoldTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        _arrowHoldTimer.Tick += (_, _) =>
+        {
+            _arrowHoldTimer.Stop();
+            if (_heldArrow is Keys.Left or Keys.Right)
+            {
+                _longArrowTriggered = true;
+                NudgeLetter(_heldArrow == Keys.Left ? -1 : 1);
+            }
+        };
+
         _timer = new System.Windows.Forms.Timer { Interval = 33 };
         _timer.Tick += (_, _) => Animate();
         _timer.Start();
@@ -117,6 +136,8 @@ sealed class MainForm : Form
     {
         _timer.Stop();
         _timer.Dispose();
+        _arrowHoldTimer.Stop();
+        _arrowHoldTimer.Dispose();
         _video.MediaPlayer = null;
         _audio.Dispose();
         _library.DisposeCovers();
@@ -132,19 +153,8 @@ sealed class MainForm : Form
             case Keys.F1:
                 ToggleMode();
                 return true;
-            case Keys.Left:
-                NudgeLetter(-1);
-                return true;
-            case Keys.Right:
-                NudgeLetter(1);
-                return true;
-            case Keys.Up:
-                Move(-1);
-                TouchOverlay();
-                return true;
-            case Keys.Down:
-                Move(1);
-                TouchOverlay();
+            case Keys.F2:
+                ToggleSkin();
                 return true;
             case Keys.Tab:
                 SetZone(_zone == FocusZone.Albums ? FocusZone.Tracks : FocusZone.Albums);
@@ -176,6 +186,44 @@ sealed class MainForm : Form
         }
 
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode is Keys.Left or Keys.Right)
+        {
+            if (_heldArrow == e.KeyCode) return;
+            _heldArrow = e.KeyCode;
+            _longArrowTriggered = false;
+            _arrowHoldTimer.Stop();
+            _arrowHoldTimer.Start();
+            e.Handled = true;
+        }
+        else if (e.KeyCode is Keys.Up or Keys.Down)
+        {
+            MoveTrack(e.KeyCode == Keys.Up ? -1 : 1);
+            SetZone(FocusZone.Tracks);
+            TouchOverlay();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.KeyCode == _heldArrow)
+        {
+            _arrowHoldTimer.Stop();
+            if (!_longArrowTriggered)
+            {
+                if (_overlay) NudgeLetter(e.KeyCode == Keys.Left ? -1 : 1);
+                else MoveAlbum(e.KeyCode == Keys.Left ? -1 : 1);
+            }
+            _heldArrow = Keys.None;
+            _longArrowTriggered = false;
+            e.Handled = true;
+        }
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -238,6 +286,9 @@ sealed class MainForm : Form
         var bottom = ClientSize.Height - gap;
 
         _matrix.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        _matrix.Visible = !_carouselSkin;
+        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        _albumCarousel.Visible = _carouselSkin;
         _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
         if (_video.Visible)
@@ -252,11 +303,12 @@ sealed class MainForm : Form
             _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
         }
 
-        var carouselW = Math.Min(980, ClientSize.Width - 80);
-        _carousel.Bounds = new Rectangle((ClientSize.Width - carouselW) / 2, (ClientSize.Height - 240) / 2, carouselW, 240);
+        var alphabetW = Math.Min(980, ClientSize.Width - 80);
+        _alphabetCarousel.Bounds = new Rectangle((ClientSize.Width - alphabetW) / 2, (ClientSize.Height - 240) / 2, alphabetW, 240);
         _modeRect = new Rectangle(ClientSize.Width - 390, 18, 230, 42);
         _exitRect = new Rectangle(ClientSize.Width - 140, 18, 108, 42);
-        _carousel.BringToFront();
+        _alphabetCarousel.BringToFront();
+        _albumCarousel.BringToFront();
         Invalidate();
     }
 
@@ -269,15 +321,29 @@ sealed class MainForm : Form
         var glow = 0.5f + 0.5f * MathF.Sin(_phase);
         _matrix.Phase = _phase;
         _tracks.Phase = _phase;
-        _carousel.Phase = _phase;
+        _alphabetCarousel.Phase = _phase;
+        _albumCarousel.Phase = _phase;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         _matrix.Invalidate();
         _tracks.Invalidate();
-        if (_carousel.Visible)
-            _carousel.Invalidate();
+        if (_alphabetCarousel.Visible)
+            _alphabetCarousel.Invalidate();
+        if (_carouselSkin)
+            _albumCarousel.Invalidate();
         PublishNow(glow);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
+    void ToggleSkin()
+    {
+        _carouselSkin = !_carouselSkin;
+        _matrix.Visible = !_carouselSkin;
+        _albumCarousel.Visible = _carouselSkin;
+        _alphabetCarousel.Visible = false;
+        _overlay = false;
+        BindSelection();
+        LayoutChrome();
     }
 
     void ToggleMode()
@@ -297,8 +363,8 @@ sealed class MainForm : Form
             var found = Letters.IndexOf(seed);
             _letterIndex = found < 0 ? 0 : found;
             _overlay = true;
-            _carousel.Visible = true;
-            _carousel.BringToFront();
+            _alphabetCarousel.Visible = true;
+            _alphabetCarousel.BringToFront();
         }
 
         _letterIndex = (_letterIndex + direction + Letters.Length) % Letters.Length;
@@ -315,7 +381,7 @@ sealed class MainForm : Form
     void HideOverlay()
     {
         _overlay = false;
-        _carousel.Visible = false;
+        _alphabetCarousel.Visible = false;
     }
 
     void Move(int delta)
@@ -405,9 +471,9 @@ sealed class MainForm : Form
         else
             _trackIndex = Math.Clamp(_trackIndex, 0, SelectedAlbum.Tracks.Count - 1);
 
-        _carousel.Index = _letterIndex;
-        _carousel.Caption = _mode == BrowseMode.ByArtist ? "ARTISTAS" : "ÁLBUMES";
-        _carousel.Matches = _visible.Count;
+        _alphabetCarousel.Index = _letterIndex;
+        _alphabetCarousel.Caption = _mode == BrowseMode.ByArtist ? "ARTISTAS" : "ÁLBUMES";
+        _alphabetCarousel.Matches = _visible.Count;
         BindSelection();
     }
 
@@ -416,6 +482,8 @@ sealed class MainForm : Form
         var album = SelectedAlbum;
         _matrix.SetAlbums(_visible);
         _matrix.SelectedIndex = _albumIndex;
+        _albumCarousel.SetAlbums(_visible);
+        _albumCarousel.SelectedIndex = _albumIndex;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.Album = album;
         _tracks.SelectedIndex = album == null || album.Tracks.Count == 0 ? -1 : _trackIndex;
@@ -423,7 +491,8 @@ sealed class MainForm : Form
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.EnsureVisible();
-        _carousel.Invalidate();
+        _alphabetCarousel.Invalidate();
+        _albumCarousel.Invalidate();
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
 
