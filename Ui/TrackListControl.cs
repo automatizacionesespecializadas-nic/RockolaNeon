@@ -21,6 +21,33 @@ sealed class TrackListControl : NeonControl
     public event EventHandler<int>? ItemDoubleClicked;
     public event EventHandler<int>? WheelStep;
 
+    static void DrawFittedText(Graphics graphics, string text, Font baseFont, Brush brush, RectangleF bounds, StringAlignment alignment = StringAlignment.Near)
+    {
+        if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
+            return;
+
+        using var format = new StringFormat
+        {
+            Alignment = alignment,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None
+        };
+
+        for (var size = baseFont.Size; size >= 6.5f; size -= 0.5f)
+        {
+            using var font = Palette.FontOf(baseFont.FontFamily.Name, size, baseFont.Style);
+            var measured = graphics.MeasureString(text, font, new SizeF(bounds.Width, bounds.Height), format);
+            if (measured.Width <= bounds.Width + 1 && measured.Height <= bounds.Height + 1)
+            {
+                graphics.DrawString(text, font, brush, bounds, format);
+                return;
+            }
+        }
+
+        using var minimum = Palette.FontOf(baseFont.FontFamily.Name, 6.5f, baseFont.Style);
+        graphics.DrawString(text, minimum, brush, bounds, format);
+    }
+
     public void SetTracks(IReadOnlyList<Track> tracks)
     {
         _tracks = tracks.ToArray();
@@ -102,8 +129,8 @@ sealed class TrackListControl : NeonControl
         }
         else
         {
-            graphics.DrawString(Album.Title, Palette.Title, titleBrush, new RectangleF(header.X, header.Y, header.Width, 26), Palette.Ellipsis);
-            graphics.DrawString($"{Album.Artist}   ·   {_tracks.Length} PISTAS", Palette.Body, cyan, new RectangleF(header.X, header.Y + 28, header.Width, 22), Palette.Ellipsis);
+            DrawFittedText(graphics, Album.Title, Palette.Title, titleBrush, new RectangleF(header.X, header.Y, header.Width, 26));
+            DrawFittedText(graphics, $"{Album.Artist}   ·   {_tracks.Length} PISTAS", Palette.Body, cyan, new RectangleF(header.X, header.Y + 28, header.Width, 22));
         }
 
         using var line = new Pen(Color.FromArgb(40, Palette.Cyan), 1f);
@@ -162,7 +189,8 @@ sealed class TrackListControl : NeonControl
         var queued = IsQueued?.Invoke(track) == true;
         var titleX = mediaBadge.Right + 8;
         var titleWidth = Math.Max(0, bounds.Right - titleX - (queued ? 196 : 130));
-        graphics.DrawString(track.Title, selected ? Palette.TrackBold : Palette.Track, nameBrush, new RectangleF(titleX, bounds.Y, titleWidth, bounds.Height), Palette.LeftMiddle);
+        DrawFittedText(graphics, track.Title, selected ? Palette.TrackBold : Palette.Track, nameBrush,
+            new RectangleF(titleX, bounds.Y + 4, titleWidth, bounds.Height - 8));
         if (queued)
         {
             var badge = new RectangleF(bounds.Right - 168, bounds.Y + 18, 62, 24);
