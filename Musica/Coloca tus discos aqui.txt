@@ -1,0 +1,6 @@
+Organiza la música así:
+
+Musica\Artista\Album\cancion.mp3
+Musica\Artista\Album\folder.jpg
+
+Si esta carpeta no tiene audio, RockolaNeon abre un catálogo de muestra para probar la interfaz.
