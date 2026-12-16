@@ -264,7 +264,8 @@ sealed class MainForm : Form
         var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
         var zone = _zone == FocusZone.Albums ? "FOCO ÁLBUMES" : "FOCO PISTAS";
         var catalog = _library.IsDemo ? "CATÁLOGO DE MUESTRA  ·  carpeta Musica vacía" : _library.Folder;
-        graphics.DrawString($"{catalog}    ·    {_library.Albums.Count} ÁLBUMES    ·    {zone}    ·    FILTRO {filter}", Palette.Small, muted, 30, _headerH - 28);
+        var skin = _carouselSkin ? "CARRUSEL" : "CLÁSICO";
+        graphics.DrawString($"{catalog}    ·    {_library.Albums.Count} ÁLBUMES    ·    {zone}    ·    {skin} F2    ·    FILTRO {filter}", Palette.Small, muted, 30, _headerH - 28);
 
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
@@ -307,8 +308,10 @@ sealed class MainForm : Form
         _alphabetCarousel.Bounds = new Rectangle((ClientSize.Width - alphabetW) / 2, (ClientSize.Height - 240) / 2, alphabetW, 240);
         _modeRect = new Rectangle(ClientSize.Width - 390, 18, 230, 42);
         _exitRect = new Rectangle(ClientSize.Width - 140, 18, 108, 42);
-        _alphabetCarousel.BringToFront();
-        _albumCarousel.BringToFront();
+        if (_overlay)
+            _alphabetCarousel.BringToFront();
+        else if (_carouselSkin)
+            _albumCarousel.BringToFront();
         Invalidate();
     }
 
