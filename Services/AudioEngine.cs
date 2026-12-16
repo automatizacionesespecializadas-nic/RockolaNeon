@@ -1,5 +1,6 @@
 using LibVLCSharp.Shared;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using RockolaNeon.Models;
 
 namespace RockolaNeon.Services;
