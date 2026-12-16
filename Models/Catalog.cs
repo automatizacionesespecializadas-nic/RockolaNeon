@@ -71,6 +71,7 @@ sealed class PlaybackView
     public bool Paused { get; init; }
     public string Next { get; init; } = "";
     public int QueueLeft { get; init; }
+    public int Credits { get; init; }
     public bool Demo { get; init; }
     public bool IsVideo { get; init; }
     public string Status { get; init; } = "";
