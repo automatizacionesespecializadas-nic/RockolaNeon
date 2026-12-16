@@ -530,6 +530,9 @@ sealed class MainForm : Form
             return;
         }
 
+        _queue.Clear();
+        _priorityQueue.Clear();
+        _currentPriority = null;
         _queuePos = -1;
         _audio.Stop();
         _video.Visible = false;
