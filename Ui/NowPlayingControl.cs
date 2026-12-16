@@ -52,7 +52,9 @@ sealed class NowPlayingControl : NeonControl
         graphics.DrawString(kicker, Palette.SmallBold, kickerBrush, new RectangleF(textX, cover.Y - 2, textW * 0.62f, 18), Palette.Ellipsis);
 
         var queue = state.QueueLeft > 0 ? $"{state.QueueLeft} EN COLA" : state.Active ? "EN CURSO" : "COLA VACÍA";
-        graphics.DrawString(queue, Palette.SmallBold, muted, new RectangleF(textX + textW * 0.55f, cover.Y - 2, textW * 0.45f, 18), Palette.Ellipsis);
+        graphics.DrawString(queue, Palette.SmallBold, muted, new RectangleF(textX + textW * 0.48f, cover.Y - 2, textW * 0.27f, 18), Palette.Ellipsis);
+        using var creditsBrush = new SolidBrush(Palette.Magenta);
+        graphics.DrawString($"CRÉDITOS {state.Credits} (+)", Palette.SmallBold, creditsBrush, new RectangleF(textX + textW * 0.75f, cover.Y - 2, textW * 0.25f, 18), Palette.Ellipsis);
 
         graphics.DrawString(state.Title, Palette.NowTitle, titleBrush, new RectangleF(textX, cover.Y + 18, textW, 32), Palette.Ellipsis);
         var detail = string.IsNullOrEmpty(state.Album) ? state.Artist : $"{state.Artist}   ·   {state.Album}";
