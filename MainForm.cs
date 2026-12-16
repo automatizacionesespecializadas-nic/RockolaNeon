@@ -176,6 +176,22 @@ sealed class MainForm : Form
                     SetZone(FocusZone.Albums);
                 BindSelection();
                 return true;
+            case Keys.Left:
+            case Keys.Right:
+                if (_heldArrow != key)
+                {
+                    _heldArrow = key;
+                    _longArrowTriggered = false;
+                    _arrowHoldTimer.Stop();
+                    _arrowHoldTimer.Start();
+                }
+                return true;
+            case Keys.Up:
+            case Keys.Down:
+                SetZone(FocusZone.Tracks);
+                MoveTrack(key == Keys.Up ? -1 : 1);
+                TouchOverlay();
+                return true;
             case Keys.Space:
                 _audio.TogglePause();
                 PublishNow();
@@ -186,27 +202,6 @@ sealed class MainForm : Form
         }
 
         return base.ProcessCmdKey(ref msg, keyData);
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        if (e.KeyCode is Keys.Left or Keys.Right)
-        {
-            if (_heldArrow == e.KeyCode) return;
-            _heldArrow = e.KeyCode;
-            _longArrowTriggered = false;
-            _arrowHoldTimer.Stop();
-            _arrowHoldTimer.Start();
-            e.Handled = true;
-        }
-        else if (e.KeyCode is Keys.Up or Keys.Down)
-        {
-            SetZone(FocusZone.Tracks);
-            MoveTrack(e.KeyCode == Keys.Up ? -1 : 1);
-            TouchOverlay();
-            e.Handled = true;
-        }
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
