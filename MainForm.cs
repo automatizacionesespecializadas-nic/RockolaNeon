@@ -10,6 +10,8 @@ sealed class MainForm : Form
     const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 
     readonly LibraryLoad _library;
+    readonly RockolaDatabase _database;
+    RockolaSettings _settings;
     readonly AudioEngine _audio = new();
     readonly AlbumMatrixControl _matrix = new();
     readonly TrackListControl _tracks = new();
@@ -22,6 +24,7 @@ sealed class MainForm : Form
     readonly List<Keys> _secretExitPending = [];
     readonly HashSet<Keys> _secretExitPressed = [];
     static readonly Keys[] SecretExitSequence = [Keys.Right, Keys.Right, Keys.Left, Keys.Left, Keys.Up, Keys.Down, Keys.Enter];
+    static readonly Keys[] MaintenanceSequence = [Keys.Right, Keys.Left, Keys.Up, Keys.Down, Keys.Enter];
     DateTime _secretExitStarted;
     Keys _heldArrow;
     bool _longArrowTriggered;
@@ -63,7 +66,15 @@ sealed class MainForm : Form
         Font = Palette.Body;
         DoubleBuffered = true;
 
+        _database = new RockolaDatabase();
+        _settings = _database.LoadSettings();
+        _credits = _settings.Credits;
         _library = MusicLibrary.Load();
+        _database.SyncCatalog(_library.Albums);
+        _matrix.CompanyName = _settings.CompanyName;
+        _matrix.VenueName = _settings.VenueName;
+        _albumCarousel.CompanyName = _settings.CompanyName;
+        _albumCarousel.VenueName = _settings.VenueName;
         _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
         _totalArtists = _library.Albums
             .Select(album => album.Artist?.Trim())
@@ -167,7 +178,7 @@ sealed class MainForm : Form
     {
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
-        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretExitKey(key))
+        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
             return true;
         switch (key)
         {
@@ -441,46 +452,61 @@ sealed class MainForm : Form
             _matrix.BringToFront();
     }
 
-    bool HandleSecretExitKey(Keys key)
+    bool HandleSecretSequenceKey(Keys key)
     {
         if (_secretExitPending.Count > 0 && _secretExitPressed.Contains(key))
             return true;
 
+        var candidates = new[] { SecretExitSequence, MaintenanceSequence };
         var next = _secretExitPending.Count;
-        if (key == SecretExitSequence[next])
-        {
-            if (next == 0)
-            {
-                _secretExitStarted = DateTime.UtcNow;
-                _secretExitTimer.Start();
-            }
-            _secretExitPressed.Add(key);
-            _secretExitPending.Add(key);
-            if (_secretExitPending.Count == SecretExitSequence.Length)
-            {
-                var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
-                _secretExitTimer.Stop();
-                _secretExitPending.Clear();
-                _secretExitPressed.Clear();
-                if (elapsed < 3000)
-                    Close();
-                return true;
-            }
-            return true;
-        }
+        var matches = candidates.Any(sequence =>
+            sequence.Length > next &&
+            sequence.Take(next).SequenceEqual(_secretExitPending) &&
+            sequence[next] == key);
 
-        if (_secretExitPending.Count > 0)
-            FlushSecretExitSequence();
-
-        if (key == SecretExitSequence[0])
+        if (!matches)
         {
+            if (_secretExitPending.Count > 0)
+                FlushSecretExitSequence();
+            if (key != Keys.Right)
+                return false;
             _secretExitStarted = DateTime.UtcNow;
             _secretExitTimer.Start();
             _secretExitPending.Add(key);
             _secretExitPressed.Add(key);
             return true;
         }
-        return false;
+
+        if (next == 0)
+        {
+            _secretExitStarted = DateTime.UtcNow;
+            _secretExitTimer.Start();
+        }
+        _secretExitPending.Add(key);
+        _secretExitPressed.Add(key);
+
+        var completed = candidates.FirstOrDefault(sequence =>
+            sequence.Length == _secretExitPending.Count && sequence.SequenceEqual(_secretExitPending));
+        if (completed != null)
+        {
+            var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
+            if (elapsed >= 3000)
+            {
+                _secretExitPending.RemoveAt(_secretExitPending.Count - 1);
+                FlushSecretExitSequence();
+                return false;
+            }
+
+            _secretExitTimer.Stop();
+            _secretExitPending.Clear();
+            _secretExitPressed.Clear();
+            if (completed.SequenceEqual(MaintenanceSequence))
+                OpenMaintenance();
+            else
+                Close();
+            return true;
+        }
+        return true;
     }
 
     void FlushSecretExitSequence()
@@ -509,6 +535,21 @@ sealed class MainForm : Form
                     break;
             }
         }
+    }
+
+    void OpenMaintenance()
+    {
+        using var maintenance = new MaintenanceForm(_settings, _database.DatabasePath);
+        if (maintenance.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        _settings = maintenance.Settings with { Credits = _credits };
+        _database.SaveSettings(_settings);
+        _matrix.CompanyName = _settings.CompanyName;
+        _matrix.VenueName = _settings.VenueName;
+        _albumCarousel.CompanyName = _settings.CompanyName;
+        _albumCarousel.VenueName = _settings.VenueName;
+        BindSelection();
     }
 
     void Move(int delta)
@@ -622,6 +663,8 @@ sealed class MainForm : Form
     void AddCredit()
     {
         _credits++;
+        _settings = _settings with { Credits = _credits };
+        _database.SaveCredits(_credits);
         _error = null;
         PublishNow();
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
@@ -633,17 +676,20 @@ sealed class MainForm : Form
         if (album == null || album.Tracks.Count == 0)
             return;
 
-        if (_credits <= 0)
+        _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
+        var track = album.Tracks[_trackIndex];
+        var cost = track.IsVideo ? _settings.VideoCreditCost : _settings.AudioCreditCost;
+        if (_credits < cost)
         {
-            _error = "SIN CRÉDITOS · PULSA + PARA AGREGAR";
+            _error = $"CRÉDITOS INSUFICIENTES · ESTA PISTA REQUIERE {cost}";
             PublishNow();
             return;
         }
 
-        _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
-        var track = album.Tracks[_trackIndex];
         _queue.Add(new QueueItem { Album = album, Track = track });
-        _credits--;
+        _credits -= cost;
+        _settings = _settings with { Credits = _credits };
+        _database.SaveCredits(_credits);
         _error = null;
 
         if (CurrentItem == null)
