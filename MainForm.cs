@@ -510,8 +510,9 @@ sealed class MainForm : Form, IMessageFilter
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
         _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
 
-        var searchW = Math.Min(1500, ClientSize.Width - 64);
-        var searchH = Math.Min(920, ClientSize.Height - 64);
+        // Buscador amplio y centrado, conservando márgenes adaptables en cualquier resolución.
+        var searchW = Math.Min(1700, ClientSize.Width - 40);
+        var searchH = Math.Min(1000, ClientSize.Height - 40);
         _virtualSearch.Bounds = new Rectangle((ClientSize.Width - searchW) / 2, (ClientSize.Height - searchH) / 2, searchW, searchH);
         _modeRect = new Rectangle(ClientSize.Width - 390, 18, 230, 42);
         _exitRect = new Rectangle(ClientSize.Width - 140, 18, 108, 42);
