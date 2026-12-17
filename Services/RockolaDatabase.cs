@@ -10,7 +10,8 @@ sealed record RockolaSettings(
     int NormalVideoCreditCost,
     int VipAudioCreditCost,
     int VipVideoCreditCost,
-    int Credits);
+    int Credits,
+    string MusicFolderPath);
 
 sealed class RockolaDatabase
 {
@@ -82,6 +83,7 @@ sealed class RockolaDatabase
         SetDefault(connection, "VipAudioCreditCost", "2");
         SetDefault(connection, "VipVideoCreditCost", "3");
         SetDefault(connection, "Credits", "0");
+        SetDefault(connection, "MusicFolderPath", "");
     }
 
     static void SetDefault(SqliteConnection connection, string key, string value)
@@ -124,7 +126,8 @@ sealed class RockolaDatabase
             ReadInt(connection, "NormalVideoCreditCost", 2),
             ReadInt(connection, "VipAudioCreditCost", 2),
             ReadInt(connection, "VipVideoCreditCost", 3),
-            ReadInt(connection, "Credits", 0));
+            ReadInt(connection, "Credits", 0),
+            ReadSetting(connection, "MusicFolderPath", ""));
     }
 
     int ReadInt(SqliteConnection connection, string key, int fallback)
@@ -144,6 +147,7 @@ sealed class RockolaDatabase
         WriteSetting(connection, "VipAudioCreditCost", Math.Max(1, settings.VipAudioCreditCost).ToString(), transaction);
         WriteSetting(connection, "VipVideoCreditCost", Math.Max(1, settings.VipVideoCreditCost).ToString(), transaction);
         WriteSetting(connection, "Credits", Math.Max(0, settings.Credits).ToString(), transaction);
+        WriteSetting(connection, "MusicFolderPath", settings.MusicFolderPath?.Trim() ?? "", transaction);
         transaction.Commit();
     }
 
