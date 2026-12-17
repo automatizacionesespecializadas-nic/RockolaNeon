@@ -831,22 +831,11 @@ sealed class MainForm : Form, IMessageFilter
     {
         _lastUserActivity = DateTime.UtcNow;
 
-        // La interacción manual termina la presentación aleatoria: la selección
-        // vuelve a quedar visible en el catálogo sin cambiar álbum, pista ni zona.
+        // La interacción manual termina la presentación aleatoria de álbumes,
+        // pero nunca interrumpe el audio ambiental que ya está reproduciéndose.
+        // La pista termina normalmente; una solicitud nueva seguirá su flujo habitual.
         if (_idleAlbumDisplayActive)
             RestoreIdleAlbumDisplay();
-
-        if (!_isRandomPlayback)
-            return;
-
-        _isRandomPlayback = false;
-        _randomItem = null;
-        _audio.Stop();
-        HideVideoOutput();
-        _tracks.NowPlaying = PlayingTrackIfVisible();
-        _tracks.Invalidate();
-        _error = null;
-        PublishNow();
     }
 
     void AddCredit()
