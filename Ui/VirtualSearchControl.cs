@@ -38,6 +38,8 @@ sealed class VirtualSearchControl : NeonControl
     public VirtualSearchControl()
     {
         Visible = false;
+        foreach (var row in KeyRows)
+            _keys.AddRange(row);
         RebuildResults();
     }
 
@@ -182,11 +184,11 @@ sealed class VirtualSearchControl : NeonControl
     void RebuildResults()
     {
         _results.Clear();
-        var q = _query.Trim();
+        var q = NormalizeSearch(_query);
         if (_tab == 0)
         {
             foreach (var group in _catalog
-                .Where(a => q.Length == 0 || a.Artist.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                .Where(a => q.Length == 0 || NormalizeSearch(a.Artist).Contains(q, StringComparison.Ordinal))
                 .GroupBy(a => a.Artist, StringComparer.CurrentCultureIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
             {
@@ -197,8 +199,8 @@ sealed class VirtualSearchControl : NeonControl
         else if (_tab == 1)
         {
             foreach (var album in _catalog.Where(a => q.Length == 0 ||
-                a.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                a.Artist.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                NormalizeSearch(a.Title).Contains(q, StringComparison.Ordinal) ||
+                NormalizeSearch(a.Artist).Contains(q, StringComparison.Ordinal))
                 .OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase))
                 _results.Add((album, null, album.Title, album.Artist));
         }
@@ -206,9 +208,9 @@ sealed class VirtualSearchControl : NeonControl
         {
             foreach (var album in _catalog)
                 foreach (var track in album.Tracks)
-                    if (q.Length == 0 || track.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                        track.Artist.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                        album.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                    if (q.Length == 0 || NormalizeSearch(track.Title).Contains(q, StringComparison.Ordinal) ||
+                        NormalizeSearch(track.Artist).Contains(q, StringComparison.Ordinal) ||
+                        NormalizeSearch(album.Title).Contains(q, StringComparison.Ordinal))
                         _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
             _results.Sort((a,b) => string.Compare(a.Label,b.Label,StringComparison.CurrentCultureIgnoreCase));
         }
@@ -264,7 +266,7 @@ sealed class VirtualSearchControl : NeonControl
         var keyboardH = keyboardBottom - keyboardTop;
         var keyGap = 7f;
         var rowH = Math.Max(30, (keyboardH - keyGap * 3 - 46) / 4f);
-        _keys.Clear(); _keyRects.Clear();
+        _keyRects.Clear();
         for (var row = 0; row < KeyRows.Length; row++)
         {
             var keys = KeyRows[row];
@@ -273,8 +275,7 @@ sealed class VirtualSearchControl : NeonControl
             var startX = (Width - total) / 2f;
             for (var col = 0; col < keys.Length; col++)
             {
-                var index = _keys.Count;
-                _keys.Add(keys[col]);
+                var index = row * KeyRows[row].Length + col;
                 var rect = new RectangleF(startX + col * (keyW + keyGap), keyboardTop + row * (rowH + keyGap), keyW, rowH);
                 _keyRects.Add(rect);
                 var active = !_resultsFocused && index == _keyIndex;
@@ -307,7 +308,7 @@ sealed class VirtualSearchControl : NeonControl
             if (selected) Palette.FillRound(g, rect, 7, Color.FromArgb(62, Palette.Magenta));
             var item = _results[resultIndex];
             g.DrawString(item.Label, Palette.BodyBold, selected ? white : cyan,
-                new RectangleF(rect.X + 12, rect.Y, rect.Width * 0.58f, rect.Height), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
+                new RectangleF(rect.X + 12, rect.Y, rect.Width * 0.58f, rect.Height), Palette.LeftMiddle);
             g.DrawString(item.Detail, Palette.Small, muted,
                 new RectangleF(rect.X + rect.Width * 0.61f, rect.Y, rect.Width * 0.37f, rect.Height), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
         }
@@ -315,6 +316,16 @@ sealed class VirtualSearchControl : NeonControl
             g.DrawString("SIN RESULTADOS", Palette.BodyBold, muted, resultsArea, Palette.Center);
         g.DrawString($"{_results.Count} RESULTADOS  ·  ↑↓ RESULTADOS / TECLAS  ·  ENTER SELECCIONAR  ·  ESC CERRAR",
             Palette.Small, muted, new RectangleF(pad, Height - 30, Width - pad * 2, 22), Palette.Center);
+    }
+
+    static string NormalizeSearch(string value)
+    {
+        var normalized = value.Normalize(System.Text.NormalizationForm.FormD);
+        var builder = new System.Text.StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                builder.Append(char.ToUpperInvariant(ch));
+        return builder.ToString();
     }
 
     static void DrawButton(Graphics g, RectangleF rect, string text, Color color)
