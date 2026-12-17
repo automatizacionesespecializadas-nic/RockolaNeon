@@ -25,6 +25,8 @@ sealed class VideoOutputForm : Form
         Controls.Add(_videoView);
     }
 
+    protected override bool ShowWithoutActivation => true;
+
     public void ShowOnScreen(Screen screen)
     {
         Bounds = screen.Bounds;
