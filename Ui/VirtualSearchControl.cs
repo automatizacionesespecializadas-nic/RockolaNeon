@@ -407,9 +407,10 @@ sealed class VirtualSearchControl : NeonControl
             var artistRect = new RectangleF(artistX, rect.Y, headerRect.Width * 0.19f, rect.Height);
             var typeRect = new RectangleF(typeX, rect.Y, headerRect.Width * 0.15f, rect.Height);
             var textColor = selected ? Palette.Ink : Palette.Cyan;
-            g.DrawString(item.Label, Palette.SmallBold, textColor, songRect, Palette.LeftMiddle);
-            g.DrawString(item.Album.Title, Palette.SmallBold, textColor, albumRect, Palette.LeftMiddle);
-            g.DrawString(item.Track?.Artist ?? item.Album.Artist, Palette.SmallBold, textColor, artistRect, Palette.LeftMiddle);
+            using var textBrush = new SolidBrush(textColor);
+            g.DrawString(item.Label, Palette.SmallBold, textBrush, songRect, Palette.LeftMiddle);
+            g.DrawString(item.Album.Title, Palette.SmallBold, textBrush, albumRect, Palette.LeftMiddle);
+            g.DrawString(item.Track?.Artist ?? item.Album.Artist, Palette.SmallBold, textBrush, artistRect, Palette.LeftMiddle);
             var media = MediaKind(item.Track);
             var mediaColor = media == "KARAOKE" ? Palette.Magenta : media == "VIDEO" ? Palette.Cyan : Palette.Green;
             using var mediaBrush = new SolidBrush(mediaColor);
