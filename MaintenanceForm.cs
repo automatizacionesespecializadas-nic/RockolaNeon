@@ -7,8 +7,10 @@ sealed class MaintenanceForm : Form
 {
     readonly TextBox _company = new();
     readonly TextBox _venue = new();
-    readonly NumericUpDown _audioCost = new();
-    readonly NumericUpDown _videoCost = new();
+    readonly NumericUpDown _normalAudioCost = new();
+    readonly NumericUpDown _normalVideoCost = new();
+    readonly NumericUpDown _vipAudioCost = new();
+    readonly NumericUpDown _vipVideoCost = new();
 
     public RockolaSettings Settings { get; private set; }
 
@@ -21,7 +23,7 @@ sealed class MaintenanceForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(760, 520);
+        ClientSize = new Size(820, 650);
         BackColor = Palette.Bg;
         ForeColor = Palette.Ink;
         Font = Palette.Body;
@@ -34,19 +36,24 @@ sealed class MaintenanceForm : Form
             ForeColor = Palette.Cyan,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
-            Bounds = new Rectangle(30, 20, 700, 48)
+            Bounds = new Rectangle(30, 20, 760, 48)
         };
         Controls.Add(heading);
 
-        AddLabel("Nombre de la empresa / operador", 48, 100);
-        ConfigureText(_company, settings.CompanyName, 48, 130, 664);
-        AddLabel("Nombre del establecimiento", 48, 190);
-        ConfigureText(_venue, settings.VenueName, 48, 220, 664);
+        AddLabel("Nombre de la empresa / operador", 48, 90);
+        ConfigureText(_company, settings.CompanyName, 48, 118, 724);
+        AddLabel("Nombre del establecimiento", 48, 172);
+        ConfigureText(_venue, settings.VenueName, 48, 200, 724);
 
-        AddLabel("Créditos por canción de AUDIO", 48, 280);
-        ConfigureNumber(_audioCost, settings.AudioCreditCost, 48, 310);
-        AddLabel("Créditos por archivo de VIDEO", 390, 280);
-        ConfigureNumber(_videoCost, settings.VideoCreditCost, 390, 310);
+        AddLabel("COLA NORMAL · AUDIO", 48, 265);
+        ConfigureNumber(_normalAudioCost, settings.NormalAudioCreditCost, 48, 293);
+        AddLabel("COLA NORMAL · VIDEO / KARAOKE", 430, 265);
+        ConfigureNumber(_normalVideoCost, settings.NormalVideoCreditCost, 430, 293);
+
+        AddLabel("VIP / PREMIUM · AUDIO", 48, 355);
+        ConfigureNumber(_vipAudioCost, settings.VipAudioCreditCost, 48, 383);
+        AddLabel("VIP / PREMIUM · VIDEO / KARAOKE", 430, 355);
+        ConfigureNumber(_vipVideoCost, settings.VipVideoCreditCost, 430, 383);
 
         var credits = new Label
         {
@@ -54,7 +61,7 @@ sealed class MaintenanceForm : Form
             ForeColor = Palette.Green,
             Font = Palette.BodyBold,
             AutoSize = false,
-            Bounds = new Rectangle(48, 365, 664, 30)
+            Bounds = new Rectangle(48, 450, 724, 30)
         };
         Controls.Add(credits);
 
@@ -65,13 +72,13 @@ sealed class MaintenanceForm : Form
             Font = Palette.Small,
             AutoEllipsis = true,
             AutoSize = false,
-            Bounds = new Rectangle(48, 402, 664, 28)
+            Bounds = new Rectangle(48, 488, 724, 28)
         };
         Controls.Add(database);
 
-        var save = MakeButton("GUARDAR", Palette.Green, 390);
+        var save = MakeButton("GUARDAR", Palette.Green, 470);
         save.Click += (_, _) => SaveAndClose();
-        var cancel = MakeButton("CANCELAR", Palette.Magenta, 550);
+        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630);
         cancel.DialogResult = DialogResult.Cancel;
         Controls.Add(save);
         Controls.Add(cancel);
@@ -119,7 +126,7 @@ sealed class MaintenanceForm : Form
         return new Button
         {
             Text = text,
-            Bounds = new Rectangle(x, 455, 150, 42),
+            Bounds = new Rectangle(x, 570, 150, 42),
             FlatStyle = FlatStyle.Flat,
             BackColor = Palette.Panel,
             ForeColor = color,
@@ -141,8 +148,10 @@ sealed class MaintenanceForm : Form
         {
             CompanyName = _company.Text.Trim(),
             VenueName = _venue.Text.Trim(),
-            AudioCreditCost = (int)_audioCost.Value,
-            VideoCreditCost = (int)_videoCost.Value
+            NormalAudioCreditCost = (int)_normalAudioCost.Value,
+            NormalVideoCreditCost = (int)_normalVideoCost.Value,
+            VipAudioCreditCost = (int)_vipAudioCost.Value,
+            VipVideoCreditCost = (int)_vipVideoCost.Value
         };
         DialogResult = DialogResult.OK;
         Close();
