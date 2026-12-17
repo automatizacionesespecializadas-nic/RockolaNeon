@@ -126,7 +126,7 @@ sealed class AlbumMatrixControl : NeonControl
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
         DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
-            new RectangleF(14, 4, Width - 28, 48));
+            new RectangleF(14, 10, Width - 28, 48));
         DrawNeonLabel(graphics, VenueName, 25f, Palette.Magenta,
             new RectangleF(12, Height - 100, Width - 24, 40));
 
@@ -196,9 +196,9 @@ sealed class AlbumMatrixControl : NeonControl
             Palette.Corners(graphics, RectangleF.Inflate(bounds, -8, -8), accent, 18 + 6 * glow);
 
         var pad = Math.Max(12f, bounds.Width * 0.04f);
-        var textHeight = Math.Max(84f, bounds.Height * 0.36f);
+        var textHeight = Math.Max(70f, bounds.Height * 0.30f);
         var coverSize = Math.Max(1f, Math.Min(bounds.Width - pad * 2, bounds.Height - textHeight - pad * 1.4f));
-        var cover = new RectangleF(bounds.X + (bounds.Width - coverSize) / 2f, bounds.Y + pad * 0.7f, coverSize, coverSize);
+        var cover = new RectangleF(bounds.X + (bounds.Width - coverSize) / 2f, bounds.Y + pad * 0.85f, coverSize, coverSize);
 
         using (var clip = Palette.Round(cover, 12))
         {
@@ -225,12 +225,12 @@ sealed class AlbumMatrixControl : NeonControl
         using (var pen = new Pen(Color.FromArgb(selected ? 200 : 80, accent), selected ? 2f : 1f))
             graphics.DrawPath(pen, rim);
 
-        var text = new RectangleF(bounds.X + pad, cover.Bottom + 6, bounds.Width - pad * 2, bounds.Bottom - cover.Bottom - pad);
+        var text = new RectangleF(bounds.X + pad, cover.Bottom + 10, bounds.Width - pad * 2, bounds.Bottom - cover.Bottom - pad);
         using var titleBrush = new SolidBrush(Palette.Ink);
         using var artistBrush = new SolidBrush(selected ? Palette.Cyan : Palette.Muted);
         using var metaBrush = new SolidBrush(Palette.Muted);
-        const float titleHeight = 34f;
-        const float artistHeight = 30f;
+        const float titleHeight = 30f;
+        const float artistHeight = 26f;
         DrawFittedLabel(graphics, album.Title, Palette.Title, titleBrush,
             new RectangleF(text.X, text.Y, text.Width, titleHeight));
         DrawFittedLabel(graphics, album.Artist, Palette.Body, artistBrush,
@@ -243,7 +243,7 @@ sealed class AlbumMatrixControl : NeonControl
 
     RectangleF CardRect(int slot)
     {
-        const float header = 60f;
+        const float header = 68f;
         var footer = 112f;
         var gap = Math.Max(14f, Width * 0.018f);
         var grid = new RectangleF(gap, header, Width - gap * 2, Height - footer - header);
