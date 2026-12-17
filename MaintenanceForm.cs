@@ -19,7 +19,7 @@ sealed class MaintenanceForm : Form
     readonly NumericUpDown _idleRandomMinutes = new();
     readonly DateTimePicker _reportFrom = new();
     readonly DateTimePicker _reportTo = new();
-    readonly Label _reportSummary = new();
+    readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
 
     public RockolaSettings Settings { get; private set; }
@@ -34,7 +34,7 @@ sealed class MaintenanceForm : Form
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-        ClientSize = new Size(820, 1000);
+        ClientSize = new Size(820, 1190);
         BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
@@ -85,22 +85,17 @@ sealed class MaintenanceForm : Form
         AddLabel("HASTA", 300, 750);
         var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 550, 768, 222, 40);
         report.Click += (_, _) => QueryReport(); Controls.Add(report);
-        _reportSummary.Text = "Selecciona el período y pulsa CONSULTAR REPORTE.";
-        _reportSummary.ForeColor = Palette.Ink; _reportSummary.Font = Palette.Small;
-        _reportSummary.AutoSize = false; _reportSummary.Bounds = new Rectangle(48, 818, 724, 78);
-        _reportSummary.BorderStyle = BorderStyle.FixedSingle;
-        _reportSummary.BackColor = Palette.Panel; _reportSummary.Padding = new Padding(4);
-        Controls.Add(_reportSummary);
+        BuildReportDashboard();
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
-            Bounds = new Rectangle(48, 900, 724, 24) });
+            Bounds = new Rectangle(48, 1090, 724, 24) });
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
-            Bounds = new Rectangle(48, 924, 724, 20) });
-        var save = MakeButton("GUARDAR", Palette.Green, 470, 950, 150, 42);
+            Bounds = new Rectangle(48, 1116, 724, 20) });
+        var save = MakeButton("GUARDAR", Palette.Green, 470, 1140, 150, 42);
         save.Click += (_, _) => SaveAndClose(); Controls.Add(save);
-        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 950, 142, 42);
+        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 1140, 142, 42);
         cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel);
         AcceptButton = save; CancelButton = cancel;
     }
@@ -140,28 +135,79 @@ sealed class MaintenanceForm : Form
         picker.Bounds = new Rectangle(x, y, 220, 36); Controls.Add(picker);
     }
 
+    void BuildReportDashboard()
+    {
+        _reportPanel.Bounds = new Rectangle(48, 818, 724, 254);
+        _reportPanel.BackColor = Palette.Bg;
+        _reportPanel.Controls.Clear();
+        Controls.Add(_reportPanel);
+        AddReportCard("INGRESOS DEL PERÍODO", "Consulta un período para ver los resultados",
+            Palette.Cyan, 0, 0, 352, 76, "income");
+        AddReportCard("DISTRIBUCIÓN", "Bar: —   ·   Rockola Neon: —",
+            Palette.Magenta, 372, 0, 352, 76, "split");
+        AddReportCard("NORMAL · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
+            Palette.Cyan, 0, 88, 352, 62, "normalAudio");
+        AddReportCard("NORMAL · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
+            Palette.Cyan, 372, 88, 352, 62, "normalVideo");
+        AddReportCard("VIP · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
+            Palette.Purple, 0, 162, 352, 62, "vipAudio");
+        AddReportCard("VIP · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
+            Palette.Purple, 372, 162, 352, 62, "vipVideo");
+        var footer = new Label { Name = "reportFooter",
+            Text = "Créditos cargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —   ·   Saldo: —",
+            ForeColor = Palette.Muted, Font = Palette.Small, AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(4, 228, 716, 22) };
+        _reportPanel.Controls.Add(footer);
+    }
+
+    void AddReportCard(string heading, string detail, Color accent, int x, int y,
+        int width, int height, string key)
+    {
+        var card = new Panel { Name = "card_" + key, Bounds = new Rectangle(x, y, width, height),
+            BackColor = Palette.Card, BorderStyle = BorderStyle.FixedSingle };
+        var stripe = new Panel { BackColor = accent, Bounds = new Rectangle(0, 0, 4, height) };
+        var title = new Label { Text = heading, ForeColor = accent, Font = Palette.SmallBold,
+            AutoSize = false, Bounds = new Rectangle(14, 6, width - 26, 18) };
+        var value = new Label { Name = "value_" + key, Text = detail, ForeColor = Palette.Ink,
+            Font = key is "income" or "split" ? Palette.BodyBold : Palette.Small,
+            AutoSize = false, AutoEllipsis = true, Bounds = new Rectangle(14, 27, width - 26, height - 31) };
+        card.Controls.Add(stripe); card.Controls.Add(title); card.Controls.Add(value);
+        _reportPanel.Controls.Add(card);
+    }
+
+    void SetReportValue(string key, string value)
+    {
+        var label = _reportPanel.Controls.Find("card_" + key, true)
+            .SelectMany(control => control.Controls.Find("value_" + key, true)).FirstOrDefault();
+        if (label is not null) label.Text = value;
+    }
+
     void QueryReport()
     {
         try
         {
-            var report = _database.GetFinanceReport(_reportFrom.Value.Date, _reportTo.Value.Date);
-            static string Category(string name, ConsumptionReport item) =>
-                $"{name}: {item.Tracks:N0} pistas / {item.Credits:N0} créditos / C$ {item.Equivalent:N2}";
-            _reportSummary.ForeColor = Palette.Ink;
-            _reportSummary.Text = string.Join(Environment.NewLine,
-            new[]
+            if (_reportTo.Value.Date < _reportFrom.Value.Date)
             {
-                $"PERÍODO: {_reportFrom.Value:dd/MM/yyyy} A {_reportTo.Value:dd/MM/yyyy}  ·  INGRESADOS: {report.TopUpCredits:N0} créditos  ·  RECAUDADO: C$ {report.MoneyCollected:N2}",
-                $"REPARTO: BAR C$ {report.BarShare:N2}  ·  ROCKOLA NEON C$ {report.RockolaShare:N2}  ·  CONSUMIDOS: {report.ConsumedCredits:N0} créditos (C$ {report.ConsumedEquivalent:N2})",
-                Category("NORMAL AUDIO", report.NormalAudio) + "  |  " + Category("NORMAL VIDEO", report.NormalVideo),
-                Category("VIP AUDIO", report.VipAudio) + "  |  " + Category("VIP VIDEO/KARAOKE", report.VipVideo) +
-                    $"  ·  ALEATORIAS GRATIS: {report.RandomPlays:N0}  ·  SALDO: {report.BalanceAtStart:N0} → {report.BalanceAtEnd:N0}"
-            });
+                MessageBox.Show(this, "La fecha final no puede ser anterior a la fecha inicial.",
+                    "Período no válido", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var report = _database.GetFinanceReport(_reportFrom.Value.Date, _reportTo.Value.Date);
+            SetReportValue("income", $"C$ {report.MoneyCollected:N2}   ·   {report.TopUpCredits:N0} créditos cargados");
+            SetReportValue("split", $"Bar  C$ {report.BarShare:N2}     |     Rockola Neon  C$ {report.RockolaShare:N2}");
+            SetReportValue("normalAudio", $"{report.NormalAudio.Tracks:N0} pistas   ·   {report.NormalAudio.Credits:N0} créditos   ·   C$ {report.NormalAudio.Equivalent:N2}");
+            SetReportValue("normalVideo", $"{report.NormalVideo.Tracks:N0} pistas   ·   {report.NormalVideo.Credits:N0} créditos   ·   C$ {report.NormalVideo.Equivalent:N2}");
+            SetReportValue("vipAudio", $"{report.VipAudio.Tracks:N0} pistas   ·   {report.VipAudio.Credits:N0} créditos   ·   C$ {report.VipAudio.Equivalent:N2}");
+            SetReportValue("vipVideo", $"{report.VipVideo.Tracks:N0} pistas   ·   {report.VipVideo.Credits:N0} créditos   ·   C$ {report.VipVideo.Equivalent:N2}");
+            var footer = _reportPanel.Controls.Find("reportFooter", true).FirstOrDefault();
+            if (footer is not null)
+                footer.Text = $"Período {_reportFrom.Value:dd/MM/yyyy}–{_reportTo.Value:dd/MM/yyyy}   ·   Consumidos: {report.ConsumedCredits:N0} créditos (C$ {report.ConsumedEquivalent:N2})   ·   Aleatorias gratis: {report.RandomPlays:N0}   ·   Saldo: {report.BalanceAtStart:N0} → {report.BalanceAtEnd:N0}";
         }
         catch (Exception ex)
         {
-            _reportSummary.ForeColor = Color.Orange;
-            _reportSummary.Text = $"No se pudo consultar el reporte: {ex.Message}";
+            MessageBox.Show(this, $"No se pudo consultar el reporte: {ex.Message}", "Error del reporte",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
