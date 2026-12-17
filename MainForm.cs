@@ -732,7 +732,7 @@ sealed class MainForm : Form
         using (var glow = new SolidBrush(Color.FromArgb(72, color)))
         {
             foreach (var (x, y) in new[] { (-1.4f, 0f), (1.4f, 0f), (0f, -1.4f), (0f, 1.4f) })
-                graphics.DrawString(text, font, glow, RectangleF.Offset(bounds, x, y), format);
+                graphics.DrawString(text, font, glow, new RectangleF(bounds.X + x, bounds.Y + y, bounds.Width, bounds.Height), format);
         }
         using var core = new SolidBrush(color);
         graphics.DrawString(text, font, core, bounds, format);
