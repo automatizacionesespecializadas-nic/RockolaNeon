@@ -4,6 +4,8 @@ namespace RockolaNeon.Ui;
 
 sealed class NowPlayingControl : NeonControl
 {
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public PlaybackView State { get; set; } = new();
 
     protected override void OnPaint(PaintEventArgs e)
