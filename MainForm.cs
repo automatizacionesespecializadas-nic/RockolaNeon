@@ -5,7 +5,7 @@ using RockolaNeon.Ui;
 
 namespace RockolaNeon;
 
-sealed class MainForm : Form
+sealed class MainForm : Form, IMessageFilter
 {
     const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
     const int TrackNavigationPauseSeconds = 5;
@@ -198,6 +198,7 @@ sealed class MainForm : Form
         var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
         Bounds = screen.Bounds;
         LayoutChrome();
+        Application.AddMessageFilter(this);
         // OnLoad ya tiene un handle válido para los callbacks asíncronos de audio.
         RestorePlaybackSession();
         _timer.Start();
@@ -211,6 +212,7 @@ sealed class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        Application.RemoveMessageFilter(this);
         _timer.Stop();
         _timer.Dispose();
         _arrowHoldTimer.Stop();
@@ -221,6 +223,59 @@ sealed class MainForm : Form
         _audio.Dispose();
         _library.DisposeCovers();
         base.OnFormClosed(e);
+    }
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        // Filtra las flechas antes de que los controles hijos puedan consumirlas.
+        if (!Visible || !ContainsFocus || m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
+            return false;
+
+        var key = (Keys)(int)m.WParam & Keys.KeyCode;
+        if (key is not (Keys.Left or Keys.Right or Keys.Up or Keys.Down))
+            return false;
+
+        if (m.Msg is 0x0101 or 0x0105)
+        {
+            ReleaseArrow(key);
+            return true;
+        }
+
+        RegisterUserActivity();
+        if (HandleSecretSequenceKey(key))
+            return true;
+
+        if (key is Keys.Left or Keys.Right)
+        {
+            if (_heldArrow != key)
+            {
+                _heldArrow = key;
+                _longArrowTriggered = false;
+                _arrowHoldTimer.Stop();
+                _arrowHoldTimer.Start();
+                _lastTrackNavigation = DateTime.UtcNow;
+                if (!_overlay)
+                {
+                    SetZone(FocusZone.Albums);
+                    MoveAlbum(key == Keys.Left ? -1 : 1);
+                }
+            }
+            return true;
+        }
+
+        _lastTrackNavigation = DateTime.UtcNow;
+        if (_carouselSkin)
+        {
+            SetZone(FocusZone.Tracks);
+            MoveTrack(key == Keys.Up ? -1 : 1);
+        }
+        else
+        {
+            SetZone(FocusZone.Albums);
+            MoveAlbum(key == Keys.Up ? -1 : 1);
+        }
+        TouchOverlay();
+        return true;
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -257,40 +312,6 @@ sealed class MainForm : Form
                 else if (_zone == FocusZone.Tracks)
                     SetZone(FocusZone.Albums);
                 BindSelection();
-                return true;
-            case Keys.Left:
-            case Keys.Right:
-                if (_heldArrow != key)
-                {
-                    _heldArrow = key;
-                    _longArrowTriggered = false;
-                    _arrowHoldTimer.Stop();
-                    _arrowHoldTimer.Start();
-                    _lastTrackNavigation = DateTime.UtcNow;
-
-                    // Izquierda/derecha recorren álbumes en ambas vistas.
-                    // Mantener la tecla abre/busca A-Z; un toque corto solo mueve el álbum.
-                    if (!_overlay)
-                    {
-                        SetZone(FocusZone.Albums);
-                        MoveAlbum(key == Keys.Left ? -1 : 1);
-                    }
-                }
-                return true;
-            case Keys.Up:
-            case Keys.Down:
-                _lastTrackNavigation = DateTime.UtcNow;
-                if (_carouselSkin)
-                {
-                    SetZone(FocusZone.Tracks);
-                    MoveTrack(key == Keys.Up ? -1 : 1);
-                }
-                else
-                {
-                    SetZone(FocusZone.Albums);
-                    MoveAlbum(key == Keys.Up ? -1 : 1);
-                }
-                TouchOverlay();
                 return true;
             case Keys.Add:
             case Keys.Oemplus:
