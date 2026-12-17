@@ -64,6 +64,22 @@ sealed class AlbumMatrixControl : NeonControl
         Invalidate();
     }
 
+    public bool TryGetRandomDisplayNeighbor(int selectedIndex, int delta, out int neighborIndex)
+    {
+        neighborIndex = selectedIndex;
+        if (_randomDisplayIndices == null || _randomDisplayIndices.Length == 0 || delta == 0)
+            return false;
+
+        var slot = Array.IndexOf(_randomDisplayIndices, selectedIndex);
+        if (slot < 0)
+            return false;
+
+        var step = Math.Sign(delta);
+        var nextSlot = (slot + step + _randomDisplayIndices.Length) % _randomDisplayIndices.Length;
+        neighborIndex = _randomDisplayIndices[nextSlot];
+        return true;
+    }
+
     int DisplayIndexAt(int slot) =>
         _randomDisplayIndices != null
             ? (slot < _randomDisplayIndices.Length ? _randomDisplayIndices[slot] : -1)
