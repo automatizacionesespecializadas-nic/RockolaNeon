@@ -288,6 +288,11 @@ sealed class MainForm : Form, IMessageFilter
                 _lastTrackNavigation = DateTime.UtcNow;
                 if (!_overlay)
                 {
+                    // La primera flecha después de la rotación recupera el catálogo
+                    // completo, conservando el álbum seleccionado como punto de partida.
+                    if (_idleAlbumDisplayActive)
+                        RestoreIdleAlbumDisplay();
+
                     SetZone(FocusZone.Albums);
                     MoveAlbum(key == Keys.Left ? -1 : 1);
                 }
