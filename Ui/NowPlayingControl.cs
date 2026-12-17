@@ -15,16 +15,16 @@ sealed class NowPlayingControl : NeonControl
         Palette.Prepare(graphics);
         graphics.Clear(Palette.Bg);
 
-        // El panel queda completamente despejado mientras no haya una pista
-        // reproduciéndose o pausada; no mostramos textos de estado vacíos.
+        // Conservamos el panel y su marco; la información de pista solo se
+        // dibuja cuando existe una reproducción activa o pausada.
         var state = State;
-        if (!state.Active)
-            return;
-
         var accent = Palette.Cycle(state.Phase);
         var frame = new RectangleF(1, 1, Width - 3, Height - 3);
         Palette.FillRound(graphics, frame, 22, Color.FromArgb(255, 10, 8, 18));
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, accent, 0.45f + 0.55f * state.Glow, true);
+
+        if (!state.Active)
+            return;
 
         var coverSize = Math.Min(Height - 28, 132);
         var cover = new RectangleF(16, (Height - coverSize) / 2f, coverSize, coverSize);
