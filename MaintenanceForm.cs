@@ -34,7 +34,7 @@ sealed class MaintenanceForm : Form
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-        ClientSize = new Size(820, 1040);
+        ClientSize = new Size(820, 1000);
         BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
@@ -87,20 +87,20 @@ sealed class MaintenanceForm : Form
         report.Click += (_, _) => QueryReport(); Controls.Add(report);
         _reportSummary.Text = "Selecciona el período y pulsa CONSULTAR REPORTE.";
         _reportSummary.ForeColor = Palette.Ink; _reportSummary.Font = Palette.Small;
-        _reportSummary.AutoSize = false; _reportSummary.Bounds = new Rectangle(48, 818, 724, 108);
+        _reportSummary.AutoSize = false; _reportSummary.Bounds = new Rectangle(48, 818, 724, 78);
         _reportSummary.BorderStyle = BorderStyle.FixedSingle;
-        _reportSummary.BackColor = Palette.Panel; _reportSummary.Padding = new Padding(10);
+        _reportSummary.BackColor = Palette.Panel; _reportSummary.Padding = new Padding(4);
         Controls.Add(_reportSummary);
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
-            Bounds = new Rectangle(48, 930, 724, 24) });
+            Bounds = new Rectangle(48, 900, 724, 24) });
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
-            Bounds = new Rectangle(48, 958, 724, 24) });
-        var save = MakeButton("GUARDAR", Palette.Green, 470, 990, 150, 42);
+            Bounds = new Rectangle(48, 928, 724, 24) });
+        var save = MakeButton("GUARDAR", Palette.Green, 470, 950, 150, 42);
         save.Click += (_, _) => SaveAndClose(); Controls.Add(save);
-        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 990, 142, 42);
+        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 950, 142, 42);
         cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel);
         AcceptButton = save; CancelButton = cancel;
     }
@@ -151,12 +151,11 @@ sealed class MaintenanceForm : Form
             _reportSummary.Text = string.Join(Environment.NewLine,
             new[]
             {
-                $"PERÍODO: {_reportFrom.Value:dd/MM/yyyy} A {_reportTo.Value:dd/MM/yyyy}  ·  CRÉDITOS INGRESADOS: {report.TopUpCredits:N0}  ·  RECAUDACIÓN: C$ {report.MoneyCollected:N2}",
-                $"REPARTO: BAR C$ {report.BarShare:N2}  ·  ROCKOLA NEON C$ {report.RockolaShare:N2}",
-                $"CONSUMO: {report.ConsumedCredits:N0} créditos  ·  EQUIVALENTE: C$ {report.ConsumedEquivalent:N2}",
-                Category("NORMAL AUDIO", report.NormalAudio) + "  |  " + Category("NORMAL VIDEO/KARAOKE", report.NormalVideo),
-                Category("VIP AUDIO", report.VipAudio) + "  |  " + Category("VIP VIDEO/KARAOKE", report.VipVideo),
-                $"ALEATORIAS GRATUITAS: {report.RandomPlays:N0}  ·  SALDO INICIAL: {report.BalanceAtStart:N0}  ·  SALDO FINAL: {report.BalanceAtEnd:N0}"
+                $"PERÍODO: {_reportFrom.Value:dd/MM/yyyy} A {_reportTo.Value:dd/MM/yyyy}  ·  INGRESADOS: {report.TopUpCredits:N0} créditos  ·  RECAUDADO: C$ {report.MoneyCollected:N2}",
+                $"REPARTO: BAR C$ {report.BarShare:N2}  ·  ROCKOLA NEON C$ {report.RockolaShare:N2}  ·  CONSUMIDOS: {report.ConsumedCredits:N0} créditos (C$ {report.ConsumedEquivalent:N2})",
+                Category("NORMAL AUDIO", report.NormalAudio) + "  |  " + Category("NORMAL VIDEO", report.NormalVideo),
+                Category("VIP AUDIO", report.VipAudio) + "  |  " + Category("VIP VIDEO/KARAOKE", report.VipVideo) +
+                    $"  ·  ALEATORIAS GRATIS: {report.RandomPlays:N0}  ·  SALDO: {report.BalanceAtStart:N0} → {report.BalanceAtEnd:N0}"
             });
         }
         catch (Exception ex)
