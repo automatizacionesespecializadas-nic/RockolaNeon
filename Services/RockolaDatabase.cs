@@ -6,8 +6,10 @@ namespace RockolaNeon.Services;
 sealed record RockolaSettings(
     string CompanyName,
     string VenueName,
-    int AudioCreditCost,
-    int VideoCreditCost,
+    int NormalAudioCreditCost,
+    int NormalVideoCreditCost,
+    int VipAudioCreditCost,
+    int VipVideoCreditCost,
     int Credits);
 
 sealed class RockolaDatabase
@@ -75,8 +77,10 @@ sealed class RockolaDatabase
 
         SetDefault(connection, "CompanyName", "ROCKONOLAS UMAÑA");
         SetDefault(connection, "VenueName", "BAR: EL MARTIRIO");
-        SetDefault(connection, "AudioCreditCost", "1");
-        SetDefault(connection, "VideoCreditCost", "1");
+        SetDefault(connection, "NormalAudioCreditCost", "1");
+        SetDefault(connection, "NormalVideoCreditCost", "2");
+        SetDefault(connection, "VipAudioCreditCost", "2");
+        SetDefault(connection, "VipVideoCreditCost", "3");
         SetDefault(connection, "Credits", "0");
     }
 
@@ -116,8 +120,10 @@ sealed class RockolaDatabase
         return new RockolaSettings(
             ReadSetting(connection, "CompanyName", "ROCKONOLAS UMAÑA"),
             ReadSetting(connection, "VenueName", "BAR: EL MARTIRIO"),
-            ReadInt(connection, "AudioCreditCost", 1),
-            ReadInt(connection, "VideoCreditCost", 1),
+            ReadInt(connection, "NormalAudioCreditCost", 1),
+            ReadInt(connection, "NormalVideoCreditCost", 2),
+            ReadInt(connection, "VipAudioCreditCost", 2),
+            ReadInt(connection, "VipVideoCreditCost", 3),
             ReadInt(connection, "Credits", 0));
     }
 
@@ -133,8 +139,10 @@ sealed class RockolaDatabase
         using var transaction = connection.BeginTransaction();
         WriteSetting(connection, "CompanyName", settings.CompanyName.Trim(), transaction);
         WriteSetting(connection, "VenueName", settings.VenueName.Trim(), transaction);
-        WriteSetting(connection, "AudioCreditCost", Math.Max(1, settings.AudioCreditCost).ToString(), transaction);
-        WriteSetting(connection, "VideoCreditCost", Math.Max(1, settings.VideoCreditCost).ToString(), transaction);
+        WriteSetting(connection, "NormalAudioCreditCost", Math.Max(1, settings.NormalAudioCreditCost).ToString(), transaction);
+        WriteSetting(connection, "NormalVideoCreditCost", Math.Max(1, settings.NormalVideoCreditCost).ToString(), transaction);
+        WriteSetting(connection, "VipAudioCreditCost", Math.Max(1, settings.VipAudioCreditCost).ToString(), transaction);
+        WriteSetting(connection, "VipVideoCreditCost", Math.Max(1, settings.VipVideoCreditCost).ToString(), transaction);
         WriteSetting(connection, "Credits", Math.Max(0, settings.Credits).ToString(), transaction);
         transaction.Commit();
     }
