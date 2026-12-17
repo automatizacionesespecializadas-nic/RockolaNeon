@@ -360,6 +360,12 @@ sealed class MainForm : Form
         var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
+
+        // Saldo fijo en el encabezado: siempre visible, incluso en reposo.
+        var creditBounds = new RectangleF(28, 64, 340, 30);
+        Palette.FillRound(graphics, creditBounds, 8, Palette.Card);
+        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
+            labelFont, Palette.Green, creditBounds);
     }
 
     void LayoutChrome()
