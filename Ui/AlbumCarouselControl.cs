@@ -37,6 +37,43 @@ sealed class AlbumCarouselControl : NeonControl
         return (selected + offset % _albums.Length + _albums.Length) % _albums.Length;
     }
 
+    static void DrawNeonLabel(Graphics graphics, string text, float fontSize, Color color, RectangleF bounds)
+    {
+        if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
+            return;
+
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+
+        Font? fitted = null;
+        for (var size = fontSize; size >= 13f; size -= 0.5f)
+        {
+            var candidate = Palette.FontOf("Bahnschrift", size, FontStyle.Bold);
+            var measured = graphics.MeasureString(text, candidate, new SizeF(bounds.Width - 12, bounds.Height), format);
+            if (measured.Width <= bounds.Width - 12 && measured.Height <= bounds.Height)
+            {
+                fitted = candidate;
+                break;
+            }
+            candidate.Dispose();
+        }
+
+        fitted ??= Palette.FontOf("Bahnschrift", 13f, FontStyle.Bold);
+        using (fitted)
+        using (var glow = new SolidBrush(Color.FromArgb(78, color)))
+        {
+            foreach (var (x, y) in new[] { (-2f, 0f), (2f, 0f), (0f, -2f), (0f, 2f), (-1f, -1f), (1f, 1f) })
+                graphics.DrawString(text, fitted, glow, RectangleF.Offset(bounds, x, y), format);
+        }
+        using var core = new SolidBrush(color);
+        graphics.DrawString(text, fitted, core, bounds, format);
+    }
+
     static void DrawFittedText(Graphics graphics, string text, Font baseFont, Brush brush, RectangleF bounds)
     {
         if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
@@ -76,8 +113,8 @@ sealed class AlbumCarouselControl : NeonControl
     int HitTest(Point point)
     {
         if (_albums.Length == 0) return -1;
-        const float contentTop = 42f;
-        const float contentBottom = 62f;
+        const float contentTop = 60f;
+        const float contentBottom = 100f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = ClientSize.Width / 2f;
         var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
@@ -104,8 +141,8 @@ sealed class AlbumCarouselControl : NeonControl
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(g, frame, 22, Palette.Panel);
         Palette.GlowRound(g, RectangleF.Inflate(frame, -1, -1), 22, Palette.Cycle(Phase), 0.6f + 0.4f * MathF.Sin(Phase), true);
-        using (var company = new SolidBrush(Palette.Ink))
-            g.DrawString(CompanyName, Palette.Title, company, new RectangleF(16, 8, Width - 32, 26), Palette.Center);
+        DrawNeonLabel(g, CompanyName, 26f, Palette.Cyan,
+            new RectangleF(14, 4, Width - 28, 48));
 
         if (_albums.Length == 0)
         {
@@ -170,9 +207,9 @@ sealed class AlbumCarouselControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
-        using var venue = new SolidBrush(Palette.Cyan);
-        g.DrawString(VenueName, Palette.SmallBold, venue, new RectangleF(12, Height - 57, Width - 24, 20), Palette.Center);
+        DrawNeonLabel(g, VenueName, 25f, Palette.Magenta,
+            new RectangleF(12, Height - 96, Width - 24, 38));
         g.DrawString($"{SelectedIndex + 1} / {_albums.Length}     ·     ← → ÁLBUMES     ·     ↑ ↓ CANCIONES     ·     MANTENER ← / → PARA BUSCAR A–Z",
-            Palette.SmallBold, muted, new RectangleF(12, Height - 32, Width - 24, 22), Palette.Center);
+            Palette.SmallBold, muted, new RectangleF(12, Height - 48, Width - 24, 22), Palette.Center);
     }
 }
