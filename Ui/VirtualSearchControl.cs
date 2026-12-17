@@ -69,9 +69,13 @@ sealed class VirtualSearchControl : NeonControl
             if (_resultsFocused)
             {
                 _resultsFocused = false;
-                // Al regresar desde resultados, enfocar la fila inferior
-                // conservando la columna seleccionada.
-                _keyIndex = 30 + (_keyIndex % 10);
+                _keyIndex = _keys.Count; // Volver a la fila de acciones.
+            }
+            else if (_keyIndex >= _keys.Count)
+            {
+                // Desde las acciones se vuelve a la última fila del teclado,
+                // alineando cada acción con una columna cercana.
+                _keyIndex = 30 + Math.Min(9, (_keyIndex - _keys.Count) * 2);
             }
             else
             {
@@ -84,19 +88,27 @@ sealed class VirtualSearchControl : NeonControl
             {
                 _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
             }
+            else if (_keyIndex >= _keys.Count)
+            {
+                if (_results.Count > 0)
+                {
+                    _resultsFocused = true;
+                    _resultIndex = Math.Clamp(_resultIndex, 0, _results.Count - 1);
+                }
+            }
             else if (_keyIndex / 10 < KeyRows.Length - 1)
             {
                 _keyIndex = Math.Min(_keys.Count - 1, _keyIndex + 10);
             }
-            else if (_results.Count > 0)
+            else
             {
-                _resultsFocused = true;
-                _resultIndex = Math.Clamp(_resultIndex, 0, _results.Count - 1);
+                _keyIndex = _keys.Count; // Entrar a BORRAR / LIMPIAR / ESPACIO / ACEPTAR.
             }
         }
         else if (key == Keys.Left)
         {
             if (_resultsFocused) _resultIndex = Math.Max(0, _resultIndex - 1);
+            else if (_keyIndex >= _keys.Count) _keyIndex = Math.Max(_keys.Count, _keyIndex - 1);
             else
             {
                 var rowStart = (_keyIndex / 10) * 10;
@@ -106,6 +118,7 @@ sealed class VirtualSearchControl : NeonControl
         else if (key == Keys.Right)
         {
             if (_resultsFocused) _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
+            else if (_keyIndex >= _keys.Count) _keyIndex = Math.Min(_keys.Count + 3, _keyIndex + 1);
             else
             {
                 var rowEnd = Math.Min(_keys.Count - 1, (_keyIndex / 10) * 10 + 9);
@@ -124,8 +137,18 @@ sealed class VirtualSearchControl : NeonControl
             ChooseResult();
             return true;
         }
-        if (_keyIndex >= 0 && _keyIndex < _keys.Count)
-            Append(_keys[_keyIndex]);
+
+        switch (_keyIndex - _keys.Count)
+        {
+            case 0: Backspace(); break;
+            case 1: Clear(); break;
+            case 2: Append(" "); break;
+            case 3: ChooseResult(); break;
+            default:
+                if (_keyIndex >= 0 && _keyIndex < _keys.Count)
+                    Append(_keys[_keyIndex]);
+                break;
+        }
         return true;
     }
 
@@ -160,10 +183,10 @@ sealed class VirtualSearchControl : NeonControl
             CloseRequested?.Invoke();
             return true;
         }
-        if (_clearRect.Contains(point)) { Clear(); return true; }
-        if (_backspaceRect.Contains(point)) { Backspace(); return true; }
-        if (_spaceRect.Contains(point)) { Append(" "); return true; }
-        if (_enterRect.Contains(point)) { ChooseResult(); return true; }
+        if (_clearRect.Contains(point)) { _keyIndex = _keys.Count + 1; Clear(); Invalidate(); return true; }
+        if (_backspaceRect.Contains(point)) { _keyIndex = _keys.Count; Backspace(); Invalidate(); return true; }
+        if (_spaceRect.Contains(point)) { _keyIndex = _keys.Count + 2; Append(" "); Invalidate(); return true; }
+        if (_enterRect.Contains(point)) { _keyIndex = _keys.Count + 3; ChooseResult(); Invalidate(); return true; }
         for (var i = 0; i < _resultRects.Length; i++)
         {
             if (!_resultRects[i].Contains(point)) continue;
@@ -281,15 +304,13 @@ sealed class VirtualSearchControl : NeonControl
         g.DrawString("×", Palette.NowTitle, magenta, _closeRect, Palette.Center);
 
         var queryY = headerH + 8;
-        _queryRect = new RectangleF(pad, queryY, Width - pad * 2 - 110, 44);
+        _queryRect = new RectangleF(pad, queryY, Width - pad * 2, 44);
         Palette.FillRound(g, _queryRect, 10, Color.FromArgb(235, 20, 29, 48));
         Palette.GlowRound(g, _queryRect, 10, Palette.Cyan, 0.55f, false);
         g.DrawString(_query.Length == 0 ? "ESCRIBE PARA BUSCAR..." : _query, Palette.BodyBold, white,
             new RectangleF(_queryRect.X + 14, _queryRect.Y + 2, _queryRect.Width - 24, _queryRect.Height - 4), new StringFormat { LineAlignment = StringAlignment.Center });
-        _clearRect = new RectangleF(_queryRect.Right + 8, queryY, 48, 44);
-        _backspaceRect = new RectangleF(_clearRect.Right + 6, queryY, 48, 44);
-        DrawButton(g, _clearRect, "CLR", Palette.Magenta);
-        DrawButton(g, _backspaceRect, "⌫", Palette.Cyan);
+        _clearRect = RectangleF.Empty;
+        _backspaceRect = RectangleF.Empty;
 
         var keyboardTop = Height * 0.56f;
         var keyboardBottom = Height - pad - 54;
@@ -315,10 +336,16 @@ sealed class VirtualSearchControl : NeonControl
             }
         }
         var bottomY = keyboardTop + 4 * (rowH + keyGap);
-        _spaceRect = new RectangleF(Width * 0.28f, bottomY, Width * 0.34f, 40);
-        _enterRect = new RectangleF(_spaceRect.Right + 10, bottomY, Width * 0.22f, 40);
-        DrawButton(g, _spaceRect, "ESPACIO", Palette.Cyan);
-        DrawButton(g, _enterRect, "ABRIR", Palette.Magenta);
+        var actionGap = 8f;
+        var actionWidth = (Width - pad * 2 - actionGap * 3) / 4f;
+        _backspaceRect = new RectangleF(pad, bottomY, actionWidth, 40);
+        _clearRect = new RectangleF(_backspaceRect.Right + actionGap, bottomY, actionWidth, 40);
+        _spaceRect = new RectangleF(_clearRect.Right + actionGap, bottomY, actionWidth, 40);
+        _enterRect = new RectangleF(_spaceRect.Right + actionGap, bottomY, actionWidth, 40);
+        DrawButton(g, _backspaceRect, "BORRAR", Palette.Cyan, !_resultsFocused && _keyIndex == _keys.Count);
+        DrawButton(g, _clearRect, "LIMPIAR", Palette.Magenta, !_resultsFocused && _keyIndex == _keys.Count + 1);
+        DrawButton(g, _spaceRect, "ESPACIO", Palette.Cyan, !_resultsFocused && _keyIndex == _keys.Count + 2);
+        DrawButton(g, _enterRect, "ACEPTAR", Palette.Magenta, !_resultsFocused && _keyIndex == _keys.Count + 3);
 
         var resultsTop = queryY + 54;
         var resultsBottom = keyboardTop - 10;
@@ -377,11 +404,11 @@ sealed class VirtualSearchControl : NeonControl
         return builder.ToString();
     }
 
-    static void DrawButton(Graphics g, RectangleF rect, string text, Color color)
+    static void DrawButton(Graphics g, RectangleF rect, string text, Color color, bool active = false)
     {
-        Palette.FillRound(g, rect, 9, Color.FromArgb(42, color));
-        Palette.GlowRound(g, rect, 9, color, 0.65f, false);
-        using var brush = new SolidBrush(color);
+        Palette.FillRound(g, rect, 9, active ? Color.FromArgb(95, color) : Color.FromArgb(42, color));
+        Palette.GlowRound(g, rect, 9, color, active ? 1f : 0.65f, active);
+        using var brush = new SolidBrush(active ? Palette.Ink : color);
         g.DrawString(text, Palette.SmallBold, brush, rect, Palette.Center);
     }
 }
