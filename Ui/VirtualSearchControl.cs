@@ -365,29 +365,56 @@ sealed class VirtualSearchControl : NeonControl
         var resultsBottom = keyboardTop - 10;
         var resultsArea = new RectangleF(pad, resultsTop, Width - pad * 2, resultsBottom - resultsTop);
         Palette.FillRound(g, resultsArea, 12, Color.FromArgb(220, 13, 20, 34));
-        var rowHeight = Math.Max(30, Math.Min(46, (resultsArea.Height - 12) / 5f));
-        var visibleRows = Math.Max(1, (int)((resultsArea.Height - 12) / rowHeight));
+        const float columnHeaderHeight = 25f;
+        var dataTop = resultsArea.Y + 6 + columnHeaderHeight;
+        var dataHeight = Math.Max(1, resultsArea.Height - columnHeaderHeight - 12);
+        var rowHeight = Math.Max(24, Math.Min(42, dataHeight / 5f));
+        var visibleRows = Math.Max(1, (int)(dataHeight / rowHeight));
         _resultRects = new RectangleF[Math.Min(visibleRows, _results.Count)];
         var first = Math.Clamp(_resultIndex - visibleRows + 1, 0, Math.Max(0, _results.Count - visibleRows));
         _firstVisibleResult = first;
+
+        var headerRect = new RectangleF(resultsArea.X + 8, resultsArea.Y + 4, resultsArea.Width - 16, columnHeaderHeight);
+        var songX = headerRect.X + 8;
+        var albumX = headerRect.X + headerRect.Width * 0.39f;
+        var artistX = headerRect.X + headerRect.Width * 0.64f;
+        var typeX = headerRect.X + headerRect.Width * 0.84f;
+        using (var headerBrush = new SolidBrush(Palette.Cyan))
+        {
+            g.DrawString("CANCIÓN", Palette.SmallBold, headerBrush,
+                new RectangleF(songX, headerRect.Y, headerRect.Width * 0.37f, headerRect.Height), Palette.LeftMiddle);
+            g.DrawString("DISCO", Palette.SmallBold, headerBrush,
+                new RectangleF(albumX, headerRect.Y, headerRect.Width * 0.23f, headerRect.Height), Palette.LeftMiddle);
+            g.DrawString("ARTISTA", Palette.SmallBold, headerBrush,
+                new RectangleF(artistX, headerRect.Y, headerRect.Width * 0.19f, headerRect.Height), Palette.LeftMiddle);
+            g.DrawString("TIPO", Palette.SmallBold, headerBrush,
+                new RectangleF(typeX, headerRect.Y, headerRect.Width * 0.15f, headerRect.Height), Palette.Center);
+        }
+        using (var linePen = new Pen(Color.FromArgb(125, Palette.Cyan), 1f))
+            g.DrawLine(linePen, headerRect.X, headerRect.Bottom, headerRect.Right, headerRect.Bottom);
+
         for (var i = 0; i < _resultRects.Length; i++)
         {
             var resultIndex = first + i;
-            var rect = new RectangleF(resultsArea.X + 8, resultsArea.Y + 6 + i * rowHeight, resultsArea.Width - 16, rowHeight - 3);
+            var rect = new RectangleF(resultsArea.X + 8, dataTop + i * rowHeight, resultsArea.Width - 16, rowHeight - 3);
             _resultRects[i] = rect;
             var selected = _resultsFocused && resultIndex == _resultIndex;
-            if (selected) Palette.FillRound(g, rect, 7, Color.FromArgb(62, Palette.Magenta));
+            if (selected)
+                Palette.GlowRound(g, rect, 7, Palette.Magenta, 0.95f, true);
             var item = _results[resultIndex];
-            g.DrawString(item.Label, Palette.BodyBold, selected ? white : cyan,
-                new RectangleF(rect.X + 12, rect.Y, rect.Width * 0.58f, rect.Height), Palette.LeftMiddle);
-            g.DrawString(item.Detail, Palette.Small, muted,
-                new RectangleF(rect.X + rect.Width * 0.43f, rect.Y, rect.Width * 0.40f, rect.Height), Palette.LeftMiddle);
+            var songRect = new RectangleF(songX, rect.Y, headerRect.Width * 0.37f, rect.Height);
+            var albumRect = new RectangleF(albumX, rect.Y, headerRect.Width * 0.23f, rect.Height);
+            var artistRect = new RectangleF(artistX, rect.Y, headerRect.Width * 0.19f, rect.Height);
+            var typeRect = new RectangleF(typeX, rect.Y, headerRect.Width * 0.15f, rect.Height);
+            var textColor = selected ? Palette.Ink : Palette.Cyan;
+            g.DrawString(item.Label, Palette.SmallBold, textColor, songRect, Palette.LeftMiddle);
+            g.DrawString(item.Album.Title, Palette.SmallBold, textColor, albumRect, Palette.LeftMiddle);
+            g.DrawString(item.Track?.Artist ?? item.Album.Artist, Palette.SmallBold, textColor, artistRect, Palette.LeftMiddle);
             var media = MediaKind(item.Track);
             var mediaColor = media == "KARAOKE" ? Palette.Magenta : media == "VIDEO" ? Palette.Cyan : Palette.Green;
-            var mediaRect = new RectangleF(rect.Right - 112, rect.Y, 104, rect.Height);
             using var mediaBrush = new SolidBrush(mediaColor);
             g.DrawString(media == "KARAOKE" ? "🎤 KARAOKE" : media == "VIDEO" ? "▶ VIDEO" : "♪ AUDIO",
-                Palette.SmallBold, mediaBrush, mediaRect, Palette.Center);
+                Palette.SmallBold, mediaBrush, typeRect, Palette.Center);
         }
         if (_query.Trim().Length == 0)
             g.DrawString("ESCRIBE ARTISTA, ÁLBUM O CANCIÓN", Palette.BodyBold, muted, resultsArea, Palette.Center);
