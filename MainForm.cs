@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
@@ -44,6 +45,15 @@ sealed class MainForm : Form
     DateTime _lastIdleRandomAttempt = DateTime.MinValue;
     int _totalTracks;
     int _totalArtists;
+
+    sealed record PersistedQueueItem(
+        string AlbumTitle, string AlbumArtist, string TrackTitle, string TrackArtist,
+        string? FilePath, bool IsVideo, int Cost, string Category, bool IsPriority, bool Charged);
+
+    sealed record PersistedPlaybackSession(
+        PersistedQueueItem Current,
+        List<PersistedQueueItem> NormalPending,
+        List<PersistedQueueItem> PriorityPending);
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -176,8 +186,9 @@ sealed class MainForm : Form
 
         _timer = new System.Windows.Forms.Timer { Interval = 33 };
         _timer.Tick += (_, _) => Animate();
-        _timer.Start();
         Rebuild(jumpToStart: true);
+        RestorePlaybackSession();
+        _timer.Start();
     }
 
     Album? SelectedAlbum => _albumIndex >= 0 && _albumIndex < _visible.Count ? _visible[_albumIndex] : null;
@@ -827,6 +838,7 @@ sealed class MainForm : Form
             Category = category
         });
         _error = null;
+        SavePlaybackSession();
 
         if (CurrentItem == null)
         {
@@ -866,6 +878,7 @@ sealed class MainForm : Form
             Category = category
         });
         _error = null;
+        SavePlaybackSession();
 
         if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
         {
@@ -924,6 +937,9 @@ sealed class MainForm : Form
         }
 
         _startingQueueItem = current;
+        // Guardar antes de iniciar: si el equipo cae durante el arranque,
+        // la pista queda pendiente y se cobrará al comenzar en la recuperación.
+        SavePlaybackSession();
         _error = _audio.Play(current.Track);
         if (_error != null)
             _startingQueueItem = null;
@@ -999,17 +1015,19 @@ sealed class MainForm : Form
         try
         {
             var newBalance = _credits - item.Cost;
-            _database.RegisterConsumption(newBalance, item.Category, item.Cost,
+            item.Charged = true;
+            _database.RegisterConsumptionAndSavePlayback(newBalance, item.Category, item.Cost,
                 _settings.PricePerCredit, _settings.BarOwnerPercent,
-                $"{item.Album.Artist} · {item.Album.Title} · {item.Track.Title}");
+                $"{item.Album.Artist} · {item.Album.Title} · {item.Track.Title}",
+                SerializePlaybackSession());
             _credits = newBalance;
             _settings = _settings with { Credits = _credits };
-            item.Charged = true;
             _startingQueueItem = null;
             _error = null;
         }
         catch (Exception ex)
         {
+            item.Charged = false;
             _audio.Stop();
             _startingQueueItem = null;
             _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
@@ -1073,12 +1091,130 @@ sealed class MainForm : Form
         _priorityQueue.Clear();
         _currentPriority = null;
         _queuePos = -1;
+        _database.ClearPlaybackSession();
         _audio.Stop();
         HideVideoOutput();
         _tracks.NowPlaying = null;
         _tracks.Invalidate();
         _lastUserActivity = DateTime.UtcNow;
         PublishNow();
+    }
+
+
+    PersistedQueueItem ToPersistedItem(QueueItem item) => new(
+        item.Album.Title, item.Album.Artist, item.Track.Title, item.Track.Artist,
+        item.Track.FilePath, item.Track.IsVideo, item.Cost, item.Category,
+        item.IsPriority, item.Charged);
+
+    string SerializePlaybackSession()
+    {
+        var current = CurrentItem;
+        if (current == null)
+            return "";
+        var normalStart = _currentPriority != null
+            ? Math.Max(0, _queuePos)
+            : Math.Max(0, _queuePos + 1);
+        var normalPending = _queue.Skip(normalStart).Select(ToPersistedItem).ToList();
+        var priorityPending = _priorityQueue.Select(ToPersistedItem).ToList();
+        return JsonSerializer.Serialize(new PersistedPlaybackSession(
+            ToPersistedItem(current), normalPending, priorityPending));
+    }
+
+    void SavePlaybackSession()
+    {
+        if (_isRandomPlayback)
+            return;
+        var json = SerializePlaybackSession();
+        if (string.IsNullOrEmpty(json))
+            _database.ClearPlaybackSession();
+        else
+            _database.SavePlaybackSession(json);
+    }
+
+    QueueItem? RestoreQueueItem(PersistedQueueItem saved)
+    {
+        var album = _library.Albums.FirstOrDefault(a =>
+            string.Equals(a.Title, saved.AlbumTitle, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(a.Artist, saved.AlbumArtist, StringComparison.OrdinalIgnoreCase));
+        if (album == null)
+            return null;
+
+        var track = album.Tracks.FirstOrDefault(t =>
+            (!string.IsNullOrWhiteSpace(saved.FilePath) &&
+             string.Equals(t.FilePath, saved.FilePath, StringComparison.OrdinalIgnoreCase)) ||
+            (string.IsNullOrWhiteSpace(saved.FilePath) &&
+             string.Equals(t.Title, saved.TrackTitle, StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(t.Artist, saved.TrackArtist, StringComparison.OrdinalIgnoreCase)));
+        if (track == null || track.IsVideo != saved.IsVideo ||
+            (!track.IsDemo && (string.IsNullOrWhiteSpace(track.FilePath) || !File.Exists(track.FilePath))))
+            return null;
+
+        return new QueueItem
+        {
+            Album = album, Track = track, Cost = saved.Cost, Category = saved.Category,
+            IsPriority = saved.IsPriority, Charged = saved.Charged
+        };
+    }
+
+    void RestorePlaybackSession()
+    {
+        var json = _database.LoadPlaybackSession();
+        if (string.IsNullOrWhiteSpace(json))
+            return;
+
+        try
+        {
+            var saved = JsonSerializer.Deserialize<PersistedPlaybackSession>(json);
+            if (saved == null)
+                return;
+
+            var current = RestoreQueueItem(saved.Current);
+            if (current == null)
+            {
+                _database.ClearPlaybackSession();
+                _error = "NO SE PUDO RECUPERAR LA CANCIÓN: EL ARCHIVO YA NO ESTÁ DISPONIBLE";
+                PublishNow();
+                return;
+            }
+
+            _queue.Clear();
+            _priorityQueue.Clear();
+            _currentPriority = null;
+
+            if (current.IsPriority)
+            {
+                _currentPriority = current;
+                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).Where(x => x != null)!);
+                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).Where(x => x != null)!);
+            }
+            else
+            {
+                _queue.Add(current);
+                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).Where(x => x != null)!);
+                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).Where(x => x != null)!);
+            }
+
+            _queuePos = _currentPriority == null ? 0 : 0;
+            // AudioEngine.Play siempre comienza desde cero: el cliente escucha la pista completa.
+            // Charged se conserva para impedir un segundo débito de la misma reproducción.
+            if (current.Track.IsVideo && !TryShowVideoOutput())
+            {
+                _error = "RECUPERACIÓN PENDIENTE: CONECTA EL SEGUNDO MONITOR PARA REANUDAR EL VIDEO";
+                PublishNow();
+                return;
+            }
+            if (!current.Track.IsVideo)
+                HideVideoOutput();
+
+            _lastUserActivity = DateTime.UtcNow;
+            StartQueue();
+        }
+        catch (Exception ex)
+        {
+            _database.ClearPlaybackSession();
+            _error = $"NO SE PUDO RECUPERAR LA COLA · {ex.Message}";
+            PublishNow();
+        }
     }
 
     void TryStartIdlePlayback()
