@@ -627,6 +627,7 @@ sealed class MainForm : Form, IMessageFilter
     void OpenVirtualSearch()
     {
         if (_overlay) return;
+        RegisterUserActivity();
         _overlay = true;
         _virtualSearch.Open();
         _virtualSearch.BringToFront();
@@ -634,6 +635,7 @@ sealed class MainForm : Form, IMessageFilter
 
     void HideOverlay()
     {
+        RegisterUserActivity();
         _overlay = false;
         _virtualSearch.Visible = false;
 
@@ -1293,7 +1295,9 @@ sealed class MainForm : Form, IMessageFilter
 
     void TryStartIdlePlayback()
     {
-        if (_isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
+        // El buscador abierto representa interacción activa aunque el usuario
+        // tarde escribiendo o revisando resultados: nunca iniciar música gratuita.
+        if (_overlay || _isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
             _queue.Count > 0 || _priorityQueue.Count > 0)
             return;
         var now = DateTime.UtcNow;
