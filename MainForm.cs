@@ -422,19 +422,6 @@ sealed class MainForm : Form, IMessageFilter
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
 
-        // Identidad del local y saldo quedan en una franja fija debajo del panel de álbumes.
-        var gap = Math.Max(14, ClientSize.Width / 100);
-        var panels = ClientSize.Width - gap * 3;
-        var albumPanelWidth = (int)Math.Round(panels * 0.60);
-        var footerY = ClientSize.Height - gap - 40;
-        var venueFooter = new RectangleF(gap, footerY, albumPanelWidth * 0.58f, 32);
-        var creditsFooter = new RectangleF(gap + albumPanelWidth * 0.60f, footerY,
-            albumPanelWidth * 0.40f, 32);
-        DrawNeonText(graphics, _settings.VenueName, Palette.SmallBold, Palette.Magenta, venueFooter);
-        Palette.FillRound(graphics, creditsFooter, 8, Palette.Card);
-        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
-            Palette.SmallBold, Palette.Green, creditsFooter);
-
     }
 
     void LayoutChrome()
@@ -451,13 +438,9 @@ sealed class MainForm : Form, IMessageFilter
         var rightX = gap + leftW + gap;
         var nowH = Math.Clamp((int)(ClientSize.Height * 0.20), 136, 210);
         var bottom = ClientSize.Height - gap;
-        const int albumFooterHeight = 48;
-
-        // Reservar una franja inferior para el nombre del bar y los créditos.
-        var albumBottom = bottom - albumFooterHeight;
-        _matrix.Bounds = new Rectangle(gap, top, leftW, albumBottom - top);
+        _matrix.Bounds = new Rectangle(gap, top, leftW, bottom - top);
         _matrix.Visible = !_carouselSkin;
-        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, albumBottom - top);
+        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, bottom - top);
         _albumCarousel.Visible = _carouselSkin;
         _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
@@ -484,9 +467,11 @@ sealed class MainForm : Form, IMessageFilter
 
         var glow = 0.5f + 0.5f * MathF.Sin(_phase);
         _matrix.Phase = _phase;
+        _matrix.Credits = AvailableCredits;
         _tracks.Phase = _phase;
         _alphabetCarousel.Phase = _phase;
         _albumCarousel.Phase = _phase;
+        _albumCarousel.Credits = AvailableCredits;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         if (_carouselSkin) _albumCarousel.Invalidate(); else _matrix.Invalidate();
