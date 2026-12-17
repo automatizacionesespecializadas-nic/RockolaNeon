@@ -270,6 +270,9 @@ sealed class MainForm : Form, IMessageFilter
 
     void HandleArrowKey(Keys key)
     {
+        if (_longArrowTriggered && key == _heldArrow)
+            return;
+
         if (HandleSecretSequenceKey(key))
             return;
 
@@ -316,6 +319,7 @@ sealed class MainForm : Form, IMessageFilter
                 case Keys.Enter: _virtualSearch.Activate(); return true;
                 case Keys.Escape: HideOverlay(); return true;
                 case Keys.Back: _virtualSearch.Backspace(); return true;
+                case Keys.Tab: _virtualSearch.NextTab(); return true;
                 case Keys.Space: _virtualSearch.Append(" "); return true;
                 case Keys.A: case Keys.B: case Keys.C: case Keys.D: case Keys.E: case Keys.F:
                 case Keys.G: case Keys.H: case Keys.I: case Keys.J: case Keys.K: case Keys.L:
