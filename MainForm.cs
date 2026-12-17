@@ -532,7 +532,7 @@ sealed class MainForm : Form, IMessageFilter
         _phase += 0.075f;
         TryStartIdlePlayback();
         ShuffleIdleAlbums();
-remove auto close        var glow = 0.5f + 0.5f * MathF.Sin(_phase);
+        var glow = 0.5f + 0.5f * MathF.Sin(_phase);
         _matrix.Phase = _phase;
         _matrix.Credits = AvailableCredits;
         _tracks.Phase = _phase;
