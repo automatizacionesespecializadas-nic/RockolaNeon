@@ -17,6 +17,7 @@ sealed class VirtualSearchControl : NeonControl
     RectangleF _queryRect;
     RectangleF[] _tabRects = [];
     RectangleF[] _resultRects = [];
+    int _firstVisibleResult;
     RectangleF _clearRect;
     RectangleF _backspaceRect;
     RectangleF _spaceRect;
@@ -87,6 +88,14 @@ sealed class VirtualSearchControl : NeonControl
         return true;
     }
 
+    public void NextTab()
+    {
+        if (!Visible) return;
+        _tab = (_tab + 1) % 3;
+        _resultIndex = 0;
+        RebuildResults();
+    }
+
     public bool Activate()
     {
         if (!Visible) return false;
@@ -146,7 +155,7 @@ sealed class VirtualSearchControl : NeonControl
         for (var i = 0; i < _resultRects.Length; i++)
         {
             if (!_resultRects[i].Contains(point)) continue;
-            _resultIndex = i;
+            _resultIndex = _firstVisibleResult + i;
             ChooseResult();
             return true;
         }
@@ -288,6 +297,7 @@ sealed class VirtualSearchControl : NeonControl
         var visibleRows = Math.Max(1, (int)((resultsArea.Height - 12) / rowHeight));
         _resultRects = new RectangleF[Math.Min(visibleRows, _results.Count)];
         var first = Math.Clamp(_resultIndex - visibleRows + 1, 0, Math.Max(0, _results.Count - visibleRows));
+        _firstVisibleResult = first;
         for (var i = 0; i < _resultRects.Length; i++)
         {
             var resultIndex = first + i;
