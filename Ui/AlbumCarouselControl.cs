@@ -26,6 +26,9 @@ sealed class AlbumCarouselControl : NeonControl
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int Credits { get; set; }
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
     public event EventHandler<int>? AlbumSelected;
 
@@ -134,7 +137,7 @@ sealed class AlbumCarouselControl : NeonControl
     int HitTest(Point point)
     {
         if (_albums.Length == 0) return -1;
-        const float contentTop = 70f;
+        const float contentTop = 98f;
         const float contentBottom = 100f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = ClientSize.Width / 2f;
@@ -163,7 +166,11 @@ sealed class AlbumCarouselControl : NeonControl
         Palette.FillRound(g, frame, 22, Palette.Panel);
         Palette.GlowRound(g, RectangleF.Inflate(frame, -1, -1), 22, Palette.Cycle(Phase), 0.6f + 0.4f * MathF.Sin(Phase), true);
         DrawNeonLabel(g, CompanyName, 26f, Palette.Cyan,
-            new RectangleF(14, 12, Width - 28, 48));
+            new RectangleF(14, 8, Width - 28, 46));
+        DrawNeonLabel(g, VenueName, 15f, Palette.Magenta,
+            new RectangleF(18, 54, Width * 0.55f - 18, 28));
+        DrawNeonLabel(g, $"CRÉDITOS DISPONIBLES: {Credits:N0}", 15f, Palette.Green,
+            new RectangleF(Width * 0.55f, 54, Width * 0.45f - 18, 28));
 
         if (_albums.Length == 0)
         {
@@ -172,7 +179,7 @@ sealed class AlbumCarouselControl : NeonControl
             return;
         }
 
-        const float contentTop = 70f;
+        const float contentTop = 98f;
         const float contentBottom = 100f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = Width / 2f;
