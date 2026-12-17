@@ -228,7 +228,7 @@ sealed class MainForm : Form, IMessageFilter
     public bool PreFilterMessage(ref Message m)
     {
         // Filtra las flechas antes de que los controles hijos puedan consumirlas.
-        if (!Visible || !ContainsFocus || m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
+        if (!Visible || Form.ActiveForm != this || m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
             return false;
 
         var key = (Keys)(int)m.WParam & Keys.KeyCode;
