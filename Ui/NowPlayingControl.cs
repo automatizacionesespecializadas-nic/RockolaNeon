@@ -71,7 +71,7 @@ sealed class NowPlayingControl : NeonControl
         graphics.DrawString($"DISPONIBLES {state.Credits:N0} (+)", Palette.SmallBold, creditsBrush, new RectangleF(textX + textW * 0.70f, cover.Y - 2, textW * 0.30f, 18), Palette.Ellipsis);
 
         graphics.DrawString(state.Title, Palette.NowTitle, titleBrush, new RectangleF(textX, cover.Y + 18, textW, 32), Palette.Ellipsis);
-        var detail = string.IsNullOrEmpty(state.Album) ? state.Artist : $"{state.Artist}   ·   {state.Album}";
+        var detail = state.Artist;
         graphics.DrawString(detail, Palette.Body, artistBrush, new RectangleF(textX, cover.Y + 50, textW, 22), Palette.Ellipsis);
 
         if (!string.IsNullOrEmpty(state.Status))
