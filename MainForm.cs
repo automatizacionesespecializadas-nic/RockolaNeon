@@ -100,6 +100,14 @@ sealed class MainForm : Form
         Controls.Add(_alphabetCarousel);
         Controls.Add(_albumCarousel);
 
+        // Cualquier clic dentro de las superficies de la rockola interrumpe
+        // inmediatamente la reproducción ambiental.
+        _matrix.MouseDown += (_, _) => RegisterUserActivity();
+        _albumCarousel.MouseDown += (_, _) => RegisterUserActivity();
+        _tracks.MouseDown += (_, _) => RegisterUserActivity();
+        _now.MouseDown += (_, _) => RegisterUserActivity();
+        _alphabetCarousel.MouseDown += (_, _) => RegisterUserActivity();
+
         _matrix.ItemClicked += (_, index) =>
         {
             RegisterUserActivity();
