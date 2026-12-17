@@ -266,6 +266,15 @@ sealed class MainForm : Form
                     _longArrowTriggered = false;
                     _arrowHoldTimer.Stop();
                     _arrowHoldTimer.Start();
+                    _lastTrackNavigation = DateTime.UtcNow;
+
+                    // La navegación lateral cambia el álbum y su foco al presionar,
+                    // no al soltar la tecla. En el selector alfabético conserva su función.
+                    if (!_overlay)
+                    {
+                        SetZone(FocusZone.Albums);
+                        MoveAlbum(key == Keys.Left ? -1 : 1);
+                    }
                 }
                 return true;
             case Keys.Up:
@@ -295,17 +304,14 @@ sealed class MainForm : Form
     {
         _secretExitPressed.Remove(e.KeyCode);
         base.OnKeyUp(e);
-        if (e.KeyCode is Keys.Up or Keys.Down)
+        if (e.KeyCode is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
             _lastTrackNavigation = DateTime.UtcNow;
 
         if (e.KeyCode == _heldArrow)
         {
             _arrowHoldTimer.Stop();
-            if (!_longArrowTriggered)
-            {
-                if (_overlay) NudgeLetter(e.KeyCode == Keys.Left ? -1 : 1);
-                else MoveAlbum(e.KeyCode == Keys.Left ? -1 : 1);
-            }
+            if (!_longArrowTriggered && _overlay)
+                NudgeLetter(e.KeyCode == Keys.Left ? -1 : 1);
             _heldArrow = Keys.None;
             _longArrowTriggered = false;
             e.Handled = true;
@@ -348,6 +354,12 @@ sealed class MainForm : Form
             new RectangleF(logoX, logoY, logoWord + 4, logoHeight));
         DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
             new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
+
+        // Etiqueta de créditos independiente del nombre del bar y de los paneles de álbumes.
+        var creditsBounds = new RectangleF(logoX, 64, 250, 30);
+        Palette.FillRound(graphics, creditsBounds, 8, Palette.Card);
+        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
+            labelFont, Palette.Green, creditsBounds);
 
         var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
         var countersRight = _modeRect.Left - 22f;
@@ -1334,8 +1346,6 @@ sealed class MainForm : Form
         if (_audio.Length > TimeSpan.Zero)
             duration = _audio.Length;
 
-        _matrix.Credits = AvailableCredits;
-        _albumCarousel.Credits = AvailableCredits;
         _now.State = new PlaybackView
         {
             Title = current?.Track.Title ?? "Silencio",
