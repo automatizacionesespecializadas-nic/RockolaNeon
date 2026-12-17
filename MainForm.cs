@@ -422,7 +422,7 @@ sealed class MainForm : Form
     {
         // La rotación es independiente de la reproducción: la música y las colas
         // no deben detener el cambio visual de álbumes.
-        if (_overlay || _visible.Count == 0)
+        if (_visible.Count == 0)
         {
             RestoreIdleAlbumDisplay();
             return;
