@@ -6,6 +6,7 @@ sealed class AlbumMatrixControl : NeonControl
 {
     Album[] _albums = [];
     int _selectedIndex = -1;
+    int[]? _randomDisplayIndices;
     public int SelectedIndex
     {
         get => _selectedIndex;
@@ -27,15 +28,40 @@ sealed class AlbumMatrixControl : NeonControl
     public void SetAlbums(IReadOnlyList<Album> albums)
     {
         if (_albums.Length == albums.Count && _albums.SequenceEqual(albums)) return;
-        _albums = albums.ToArray(); Invalidate();
+        _albums = albums.ToArray();
+        _randomDisplayIndices = null;
+        Invalidate();
     }
+
+    public void SetRandomDisplayIndices(IReadOnlyList<int> indices)
+    {
+        var next = indices.Where(index => index >= 0 && index < _albums.Length)
+            .Distinct().Take(4).ToArray();
+        if (_randomDisplayIndices != null && _randomDisplayIndices.SequenceEqual(next))
+            return;
+        _randomDisplayIndices = next;
+        Invalidate();
+    }
+
+    public void UseCatalogOrder()
+    {
+        if (_randomDisplayIndices == null)
+            return;
+        _randomDisplayIndices = null;
+        Invalidate();
+    }
+
+    int DisplayIndexAt(int slot) =>
+        _randomDisplayIndices != null
+            ? (slot < _randomDisplayIndices.Length ? _randomDisplayIndices[slot] : -1)
+            : Page * 4 + slot;
 
     public int HitTest(Point location)
     {
         for (var slot = 0; slot < 4; slot++)
         {
-            var index = Page * 4 + slot;
-            if (index >= _albums.Length)
+            var index = DisplayIndexAt(slot);
+            if (index < 0 || index >= _albums.Length)
                 break;
             if (CardRect(slot).Contains(location))
                 return index;
@@ -144,9 +170,9 @@ sealed class AlbumMatrixControl : NeonControl
 
         for (var slot = 0; slot < 4; slot++)
         {
-            var index = Page * 4 + slot;
+            var index = DisplayIndexAt(slot);
             var rect = CardRect(slot);
-            if (index >= _albums.Length)
+            if (index < 0 || index >= _albums.Length)
             {
                 Palette.FillRound(graphics, rect, 16, Color.FromArgb(255, 10, 8, 16));
                 continue;
@@ -156,7 +182,9 @@ sealed class AlbumMatrixControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
-        var pageText = $"PÁGINA  {Page + 1}  /  {PageCount}";
+        var pageText = _randomDisplayIndices != null
+            ? "ÁLBUMES ALEATORIOS"
+            : $"PÁGINA  {Page + 1}  /  {PageCount}";
         graphics.DrawString(pageText, Palette.SmallBold, muted, new RectangleF(16, Height - 58, Width - 32, 18), Palette.Center);
         graphics.DrawString("↑ ↓ MOVER      ENTER / TAB  PISTAS      ← → A–Z      F1  VISTA", Palette.Small, muted, new RectangleF(12, Height - 34, Width - 24, 22), Palette.Center);
     }
