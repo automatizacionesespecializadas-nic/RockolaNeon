@@ -48,7 +48,9 @@ sealed class MaintenanceForm : Form
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
-        Controls.Add(_tabs);\n        _configurationTab.BackColor = Color.Black;\n        _dashboardTab.BackColor = Color.Black;
+        Controls.Add(_tabs);
+        _configurationTab.BackColor = Color.Black;
+        _dashboardTab.BackColor = Color.Black;
         _activeTab = _configurationTab;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
