@@ -359,7 +359,7 @@ sealed class MainForm : Form
         var creditsBounds = new RectangleF(logoX, 64, 250, 30);
         Palette.FillRound(graphics, creditsBounds, 8, Palette.Card);
         DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
-            labelFont, Palette.Green, creditsBounds);
+            Palette.SmallBold, Palette.Green, creditsBounds);
 
         var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
         var countersRight = _modeRect.Left - 22f;
