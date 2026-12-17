@@ -183,7 +183,7 @@ sealed class AlbumMatrixControl : NeonControl
             ? "ÁLBUMES ALEATORIOS"
             : $"PÁGINA  {Page + 1}  /  {PageCount}";
         graphics.DrawString(pageText, Palette.SmallBold, muted, new RectangleF(16, Height - 58, Width - 32, 18), Palette.Center);
-        graphics.DrawString("↑ ↓ MOVER      ENTER / TAB  PISTAS      ← → A–Z      F1  VISTA", Palette.Small, muted, new RectangleF(12, Height - 34, Width - 24, 22), Palette.Center);
+        graphics.DrawString("↑ ↓ ← → ÁLBUMES      MANTENER ← / →  A–Z      ENTER / TAB  PISTAS", Palette.Small, muted, new RectangleF(12, Height - 34, Width - 24, 22), Palette.Center);
     }
 
     static void DrawFittedLabel(Graphics graphics, string text, Font baseFont, Brush brush, RectangleF bounds)
