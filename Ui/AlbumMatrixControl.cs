@@ -104,13 +104,15 @@ sealed class AlbumMatrixControl : NeonControl
 
         fitted ??= Palette.FontOf("Bahnschrift", 13f, FontStyle.Bold);
         using (fitted)
-        using (var glow = new SolidBrush(Color.FromArgb(78, color)))
         {
-            foreach (var (x, y) in new[] { (-2f, 0f), (2f, 0f), (0f, -2f), (0f, 2f), (-1f, -1f), (1f, 1f) })
-                graphics.DrawString(text, fitted, glow, RectangleF.Offset(bounds, x, y), format);
+            using (var glow = new SolidBrush(Color.FromArgb(78, color)))
+            {
+                foreach (var (x, y) in new[] { (-2f, 0f), (2f, 0f), (0f, -2f), (0f, 2f), (-1f, -1f), (1f, 1f) })
+                    graphics.DrawString(text, fitted, glow, new RectangleF(bounds.X + x, bounds.Y + y, bounds.Width, bounds.Height), format);
+            }
+            using var core = new SolidBrush(color);
+            graphics.DrawString(text, fitted, core, bounds, format);
         }
-        using var core = new SolidBrush(color);
-        graphics.DrawString(text, fitted, core, bounds, format);
     }
 
     protected override void OnPaint(PaintEventArgs e)
