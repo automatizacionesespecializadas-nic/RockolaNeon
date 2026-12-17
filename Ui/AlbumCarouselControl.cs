@@ -18,6 +18,7 @@ sealed class AlbumCarouselControl : NeonControl
     }
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
+    public int Credits { get; set; }
     public float Phase { get; set; }
     public event EventHandler<int>? AlbumSelected;
 
@@ -220,8 +221,12 @@ sealed class AlbumCarouselControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
-        DrawNeonLabel(g, VenueName, 25f, Palette.Magenta,
-            new RectangleF(12, Height - 96, Width - 24, 38));
+        var venueBounds = new RectangleF(12, Height - 96, Width * 0.62f, 38);
+        DrawNeonLabel(g, VenueName, 25f, Palette.Magenta, venueBounds);
+        var creditBounds = new RectangleF(Width * 0.64f, Height - 96, Width * 0.33f, 38);
+        Palette.FillRound(g, creditBounds, 10, Palette.Card);
+        using (var creditBrush = new SolidBrush(Palette.Green))
+            g.DrawString($"CRÉDITOS: {Credits:N0}", Palette.SmallBold, creditBrush, creditBounds, Palette.Center);
         g.DrawString($"{SelectedIndex + 1} / {_albums.Length}     ·     ← → ÁLBUMES     ·     ↑ ↓ CANCIONES     ·     MANTENER ← / → PARA BUSCAR A–Z",
             Palette.SmallBold, muted, new RectangleF(12, Height - 48, Width - 24, 22), Palette.Center);
     }
