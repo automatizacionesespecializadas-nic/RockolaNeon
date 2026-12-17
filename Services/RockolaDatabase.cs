@@ -126,8 +126,8 @@ sealed class RockolaDatabase
 
         if (ReadSetting(connection, "LedgerInitialized", "0") != "1")
         {
-            using var transaction = connection.BeginTransaction();
             var openingCredits = ReadInt(connection, "Credits", 0);
+            using var transaction = connection.BeginTransaction();
             InsertLedgerEvent(connection, transaction, "OpeningBalance", "Opening",
                 openingCredits, 0m, 0m, 0m, 0m, 0m, "Saldo existente al activar el registro contable");
             WriteSetting(connection, "LedgerInitialized", "1", transaction);
