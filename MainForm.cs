@@ -1184,14 +1184,14 @@ sealed class MainForm : Form
             if (current.IsPriority)
             {
                 _currentPriority = current;
-                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).Where(x => x != null)!);
-                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).Where(x => x != null)!);
+                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).OfType<QueueItem>());
+                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).OfType<QueueItem>());
             }
             else
             {
                 _queue.Add(current);
-                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).Where(x => x != null)!);
-                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).Where(x => x != null)!);
+                _queue.AddRange(saved.NormalPending.Select(RestoreQueueItem).OfType<QueueItem>());
+                _priorityQueue.AddRange(saved.PriorityPending.Select(RestoreQueueItem).OfType<QueueItem>());
             }
 
             _queuePos = _currentPriority == null ? 0 : 0;
