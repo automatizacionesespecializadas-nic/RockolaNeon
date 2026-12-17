@@ -57,6 +57,9 @@ sealed class QueueItem
     public required Album Album { get; init; }
     public required Track Track { get; init; }
     public bool IsPriority { get; init; }
+    public int Cost { get; init; }
+    public string Category { get; init; } = "";
+    public bool Charged { get; set; }
 }
 
 sealed class PlaybackView
