@@ -242,7 +242,7 @@ sealed class MainForm : Form, IMessageFilter
         // Filtro de la base funcional: aceptar la ventana principal o la salida de video.
         // No resolver el HWND: VLC puede entregar mensajes desde ventanas nativas sin Control WinForms.
         var activeForm = Form.ActiveForm;
-        if (!Visible || (activeForm != this && activeForm != _videoOutput) ||
+        if (!Visible || (!ContainsFocus && activeForm != _videoOutput) ||
             m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
             return false;
 
@@ -263,17 +263,19 @@ sealed class MainForm : Form, IMessageFilter
 
     void HandleArrowKey(Keys key)
     {
-        if (_longArrowTriggered && key == _heldArrow)
-            return;
-
-        if (HandleSecretSequenceKey(key))
-            return;
-
+        // El buscador tiene su propio foco de navegación: sus flechas nunca
+        // deben entrar en los atajos secretos ni alterar álbum/canción.
         if (_overlay)
         {
             _virtualSearch.HandleArrow(key);
             return;
         }
+
+        if (_longArrowTriggered && key == _heldArrow)
+            return;
+
+        if (HandleSecretSequenceKey(key))
+            return;
 
         if (key is Keys.Left or Keys.Right)
         {
