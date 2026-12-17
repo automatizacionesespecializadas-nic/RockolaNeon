@@ -83,6 +83,8 @@ sealed class MainForm : Form, IMessageFilter
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = Palette.Body;
         DoubleBuffered = true;
+        Deactivate += (_, _) => ResetArrowState();
+        Activated += (_, _) => BindSelection();
 
         _database = new RockolaDatabase();
         _settings = _database.LoadSettings();
@@ -363,6 +365,15 @@ sealed class MainForm : Form, IMessageFilter
         if (!_longArrowTriggered && _overlay && (key is Keys.Left or Keys.Right))
             NudgeLetter(key == Keys.Left ? -1 : 1);
 
+        _heldArrow = Keys.None;
+        _longArrowTriggered = false;
+    }
+
+    void ResetArrowState()
+    {
+        // Si Windows cambia la ventana activa antes de enviar WM_KEYUP,
+        // evitamos dejar una flecha horizontal bloqueada permanentemente.
+        _arrowHoldTimer.Stop();
         _heldArrow = Keys.None;
         _longArrowTriggered = false;
     }
