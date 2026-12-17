@@ -67,13 +67,19 @@ sealed class VirtualSearchControl : NeonControl
         if (!Visible) return false;
         if (key == Keys.Up)
         {
-            if (_resultsFocused)
+            if (!_resultsFocused && _keyIndex >= _keys.Count)
+            {
+                // Desde cualquiera de las cinco acciones se vuelve a la última fila del teclado,
+                // incluso cuando la búsqueda está vacía y no hay resultados.
+                _keyIndex = _keys.Count - 1;
+            }
+            else if (_resultsFocused)
             {
                 _resultIndex = Math.Max(0, _resultIndex - 1);
             }
-            else if (_keyIndex < 10 || _keyIndex >= _keys.Count)
+            else if (_keyIndex < 10)
             {
-                // Desde la primera fila o las acciones se sube a los resultados.
+                // Desde la primera fila se puede subir a los resultados cuando existen.
                 if (_results.Count > 0)
                 {
                     _resultsFocused = true;
@@ -237,51 +243,63 @@ sealed class VirtualSearchControl : NeonControl
             return;
         }
 
-        // Prioridad de coincidencia: artista completo, luego álbum completo,
-        // y finalmente coincidencias directas de canción.
-        var artistAlbums = _catalog
-            .Where(a => NormalizeSearch(a.Artist).Contains(query, StringComparison.Ordinal))
+        // Detectar primero coincidencias directas de canción/artista.
+        // Si hay una sola, mostrar únicamente esa pista: no expandir el resto del disco.
+        var matchingTracks = _catalog
+            .SelectMany(album => album.Tracks
+                .Where(track => NormalizeSearch(track.Title).Contains(query, StringComparison.Ordinal) ||
+                    NormalizeSearch(track.Artist).Contains(query, StringComparison.Ordinal))
+                .Select(track => (Album: album, Track: track)))
             .ToList();
 
-        IEnumerable<Album> matchedAlbums;
-        if (artistAlbums.Count > 0)
+        if (matchingTracks.Count == 1)
         {
-            matchedAlbums = artistAlbums;
+            var match = matchingTracks[0];
+            _results.Add((match.Album, match.Track, $"★ {match.Track.Title}",
+                $"{match.Track.Artist}  ·  {match.Album.Title}"));
         }
         else
         {
-            var albumMatches = _catalog
-                .Where(a => NormalizeSearch(a.Title).Contains(query, StringComparison.Ordinal))
-                .ToList();
-            matchedAlbums = albumMatches;
-        }
-
-        if (matchedAlbums.Any())
-        {
-            foreach (var album in matchedAlbums)
-                foreach (var track in album.Tracks)
-                    _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
-        }
-        else
-        {
-            var matchingTracks = _catalog
-                .SelectMany(album => album.Tracks
-                    .Where(track => NormalizeSearch(track.Title).Contains(query, StringComparison.Ordinal) ||
-                        NormalizeSearch(track.Artist).Contains(query, StringComparison.Ordinal))
-                    .Select(track => (Album: album, Track: track)))
-                .ToList();
-            var matchingAlbums = matchingTracks.Select(item => item.Album)
-                .DistinctBy(album => album.Id)
+            // Cuando la búsqueda corresponde a un artista o a un álbum,
+            // se conserva la expansión de su catálogo completo.
+            var artistAlbums = _catalog
+                .Where(a => NormalizeSearch(a.Artist).Contains(query, StringComparison.Ordinal))
                 .ToList();
 
-            foreach (var album in matchingAlbums)
-                foreach (var track in album.Tracks)
-                {
-                    var directMatch = matchingTracks.Any(item => item.Album.Id == album.Id &&
-                        ReferenceEquals(item.Track, track));
-                    _results.Add((album, track, directMatch ? $"★ {track.Title}" : track.Title,
-                        $"{track.Artist}  ·  {album.Title}"));
-                }
+            IEnumerable<Album> matchedAlbums;
+            if (artistAlbums.Count > 0)
+            {
+                matchedAlbums = artistAlbums;
+            }
+            else
+            {
+                var albumMatches = _catalog
+                    .Where(a => NormalizeSearch(a.Title).Contains(query, StringComparison.Ordinal))
+                    .ToList();
+                matchedAlbums = albumMatches;
+            }
+
+            if (matchedAlbums.Any())
+            {
+                foreach (var album in matchedAlbums)
+                    foreach (var track in album.Tracks)
+                        _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
+            }
+            else
+            {
+                var matchingAlbums = matchingTracks.Select(item => item.Album)
+                    .DistinctBy(album => album.Id)
+                    .ToList();
+
+                foreach (var album in matchingAlbums)
+                    foreach (var track in album.Tracks)
+                    {
+                        var directMatch = matchingTracks.Any(item => item.Album.Id == album.Id &&
+                            ReferenceEquals(item.Track, track));
+                        _results.Add((album, track, directMatch ? $"★ {track.Title}" : track.Title,
+                            $"{track.Artist}  ·  {album.Title}"));
+                    }
+            }
         }
 
         _results.Sort((a, b) =>
