@@ -34,7 +34,7 @@ sealed class MaintenanceForm : Form
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-        ClientSize = new Size(820, 1190);
+        ClientSize = new Size(820, 1035);
         BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
@@ -89,13 +89,13 @@ sealed class MaintenanceForm : Form
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
-            Bounds = new Rectangle(48, 1090, 724, 24) });
+            Bounds = new Rectangle(48, 946, 724, 24) });
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
-            Bounds = new Rectangle(48, 1116, 724, 20) });
-        var save = MakeButton("GUARDAR", Palette.Green, 470, 1140, 150, 42);
+            Bounds = new Rectangle(48, 970, 724, 20) });
+        var save = MakeButton("GUARDAR", Palette.Green, 470, 986, 150, 42);
         save.Click += (_, _) => SaveAndClose(); Controls.Add(save);
-        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 1140, 142, 42);
+        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 986, 142, 42);
         cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel);
         AcceptButton = save; CancelButton = cancel;
     }
@@ -137,26 +137,26 @@ sealed class MaintenanceForm : Form
 
     void BuildReportDashboard()
     {
-        _reportPanel.Bounds = new Rectangle(48, 818, 724, 254);
+        _reportPanel.Bounds = new Rectangle(48, 810, 724, 132);
         _reportPanel.BackColor = Palette.Bg;
         _reportPanel.Controls.Clear();
         Controls.Add(_reportPanel);
         AddReportCard("INGRESOS DEL PERÍODO", "Consulta un período para ver los resultados",
-            Palette.Cyan, 0, 0, 352, 76, "income");
+            Palette.Cyan, 0, 0, 352, 44, "income");
         AddReportCard("DISTRIBUCIÓN", "Bar: —   ·   Rockola Neon: —",
-            Palette.Magenta, 372, 0, 352, 76, "split");
+            Palette.Magenta, 372, 0, 352, 44, "split");
         AddReportCard("NORMAL · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 0, 88, 352, 62, "normalAudio");
+            Palette.Cyan, 0, 50, 352, 30, "normalAudio");
         AddReportCard("NORMAL · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 372, 88, 352, 62, "normalVideo");
+            Palette.Cyan, 372, 50, 352, 30, "normalVideo");
         AddReportCard("VIP · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 0, 162, 352, 62, "vipAudio");
+            Palette.Purple, 0, 86, 352, 30, "vipAudio");
         AddReportCard("VIP · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 372, 162, 352, 62, "vipVideo");
+            Palette.Purple, 372, 86, 352, 30, "vipVideo");
         var footer = new Label { Name = "reportFooter",
             Text = "Créditos cargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —   ·   Saldo: —",
             ForeColor = Palette.Muted, Font = Palette.Small, AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(4, 228, 716, 22) };
+            TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(4, 118, 716, 14) };
         _reportPanel.Controls.Add(footer);
     }
 
@@ -167,10 +167,10 @@ sealed class MaintenanceForm : Form
             BackColor = Palette.Card, BorderStyle = BorderStyle.FixedSingle };
         var stripe = new Panel { BackColor = accent, Bounds = new Rectangle(0, 0, 4, height) };
         var title = new Label { Text = heading, ForeColor = accent, Font = Palette.SmallBold,
-            AutoSize = false, Bounds = new Rectangle(14, 6, width - 26, 18) };
+            AutoSize = false, Bounds = new Rectangle(14, 3, width - 26, 14) };
         var value = new Label { Name = "value_" + key, Text = detail, ForeColor = Palette.Ink,
             Font = key is "income" or "split" ? Palette.BodyBold : Palette.Small,
-            AutoSize = false, AutoEllipsis = true, Bounds = new Rectangle(14, 27, width - 26, height - 31) };
+            AutoSize = false, AutoEllipsis = true, Bounds = new Rectangle(14, 18, width - 26, height - 20) };
         card.Controls.Add(stripe); card.Controls.Add(title); card.Controls.Add(value);
         _reportPanel.Controls.Add(card);
     }
