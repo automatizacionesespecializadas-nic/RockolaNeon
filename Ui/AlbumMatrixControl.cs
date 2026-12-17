@@ -7,14 +7,24 @@ sealed class AlbumMatrixControl : NeonControl
     Album[] _albums = [];
     int _selectedIndex = -1;
     int[]? _randomDisplayIndices;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public int SelectedIndex
     {
         get => _selectedIndex;
         set { if (_selectedIndex == value) return; _selectedIndex = value; Invalidate(); }
     }
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool ZoneActive { get; set; } = true;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
     public int HoverIndex { get; private set; } = -1;
 
