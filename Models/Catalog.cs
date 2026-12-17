@@ -66,7 +66,6 @@ sealed class PlaybackView
 {
     public string Title { get; init; } = "Silencio";
     public string Artist { get; init; } = "Elige un álbum y pulsa Enter";
-    public string Album { get; init; } = "";
     public Image? Cover { get; init; }
     public TimeSpan Position { get; init; }
     public TimeSpan Duration { get; init; }
