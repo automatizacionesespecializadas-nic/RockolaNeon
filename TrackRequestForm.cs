@@ -67,21 +67,27 @@ sealed class TrackRequestForm : Form
             Bounds = new Rectangle(34, 164, 652, 28)
         });
 
-        var buttonWidth = canNormal && canVip ? 300 : 420;
-        var left = (ClientSize.Width - buttonWidth) / 2;
+        const int buttonWidth = 300;
+        const int buttonGap = 18;
+        var choicesWidth = (canNormal && canVip) ? buttonWidth * 2 + buttonGap : 420;
+        var choicesLeft = (ClientSize.Width - choicesWidth) / 2;
+        var singleButtonWidth = 420;
         if (canNormal)
         {
+            var normalWidth = canVip ? buttonWidth : singleButtonWidth;
+            var normalLeft = canVip ? choicesLeft : (ClientSize.Width - singleButtonWidth) / 2;
             ConfigureChoiceButton(_normalButton, $"REPRODUCIR NORMAL\n{normalCost} CRÉDITO(S)",
-                Palette.Cyan, new Rectangle(left, 220, buttonWidth, 76), 0);
+                Palette.Cyan, new Rectangle(normalLeft, 220, normalWidth, 76), 0);
             _normalButton.Click += (_, _) => Confirm(false);
             Controls.Add(_normalButton);
         }
 
         if (canVip)
         {
-            var vipLeft = canNormal ? left + buttonWidth + 18 : left;
+            var vipWidth = canNormal ? buttonWidth : singleButtonWidth;
+            var vipLeft = canNormal ? choicesLeft + buttonWidth + buttonGap : (ClientSize.Width - singleButtonWidth) / 2;
             ConfigureChoiceButton(_vipButton, $"REPRODUCCIÓN VIP\n{vipCost} CRÉDITO(S)",
-                Palette.Magenta, new Rectangle(vipLeft, 220, buttonWidth, 76), 1);
+                Palette.Magenta, new Rectangle(vipLeft, 220, vipWidth, 76), 1);
             _vipButton.Click += (_, _) => Confirm(true);
             Controls.Add(_vipButton);
         }
