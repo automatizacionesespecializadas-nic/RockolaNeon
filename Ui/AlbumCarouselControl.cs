@@ -137,12 +137,12 @@ sealed class AlbumCarouselControl : NeonControl
     int HitTest(Point point)
     {
         if (_albums.Length == 0) return -1;
-        const float contentTop = 98f;
-        const float contentBottom = 100f;
+        const float contentTop = 90f;
+        const float contentBottom = 72f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = ClientSize.Width / 2f;
-        var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
-        var cardH = Math.Min(contentHeight * 0.78f, cardW * 1.15f);
+        var cardW = Math.Min(Width * 0.38f, contentHeight * 0.88f);
+        var cardH = Math.Min(contentHeight * 0.88f, cardW * 1.15f);
         var gap = cardW * 0.16f;
         foreach (var offset in VisibleOffsets())
         {
@@ -179,12 +179,12 @@ sealed class AlbumCarouselControl : NeonControl
             return;
         }
 
-        const float contentTop = 98f;
-        const float contentBottom = 100f;
+        const float contentTop = 90f;
+        const float contentBottom = 72f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = Width / 2f;
-        var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
-        var cardH = Math.Min(contentHeight * 0.78f, cardW * 1.15f);
+        var cardW = Math.Min(Width * 0.38f, contentHeight * 0.88f);
+        var cardH = Math.Min(contentHeight * 0.88f, cardW * 1.15f);
         var gap = cardW * 0.16f;
 
         foreach (var offset in VisibleOffsets())
