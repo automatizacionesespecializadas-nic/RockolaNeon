@@ -74,6 +74,13 @@ sealed class MainForm : Form
         _settings = _database.LoadSettings();
         _credits = _settings.Credits;
         _library = MusicLibrary.Load(_settings.MusicFolderPath);
+        // Persistir la carpeta efectiva (absoluta) para que el siguiente inicio
+        // use exactamente la misma ubicación, incluso cuando se cargue el catálogo demo.
+        if (!string.Equals(_settings.MusicFolderPath, _library.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            _database.SaveMusicFolderPath(_library.Folder);
+            _settings = _settings with { MusicFolderPath = _library.Folder };
+        }
         if (!_library.IsDemo && _library.Albums.Count > 0)
             _database.SyncCatalog(_library.Albums);
         _matrix.CompanyName = _settings.CompanyName;
@@ -980,10 +987,12 @@ sealed class MainForm : Form
         _lastIdleRandomAttempt = now;
 
         var candidates = _library.Albums
-            .Where(album => !album.IsDemo)
             .SelectMany(album => album.Tracks.Select(track => new QueueItem { Album = album, Track = track }))
-            .Where(item => !string.IsNullOrWhiteSpace(item.Track.FilePath) &&
-                File.Exists(item.Track.FilePath) && (!item.Track.IsVideo || HasSecondaryScreen()))
+            // Las pistas demo no tienen FilePath: AudioEngine las reproduce con DemoToneProvider.
+            // Las pistas reales sí deben existir físicamente antes de entrar al sorteo.
+            .Where(item => (item.Track.IsDemo ||
+                    (!string.IsNullOrWhiteSpace(item.Track.FilePath) && File.Exists(item.Track.FilePath))) &&
+                (!item.Track.IsVideo || HasSecondaryScreen()))
             .ToList();
 
         if (candidates.Count == 0)
