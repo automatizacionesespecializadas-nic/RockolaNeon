@@ -76,6 +76,43 @@ sealed class AlbumMatrixControl : NeonControl
         WheelStep?.Invoke(this, e.Delta > 0 ? -1 : 1);
     }
 
+    static void DrawNeonLabel(Graphics graphics, string text, float fontSize, Color color, RectangleF bounds)
+    {
+        if (string.IsNullOrWhiteSpace(text) || bounds.Width <= 1 || bounds.Height <= 1)
+            return;
+
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+
+        Font? fitted = null;
+        for (var size = fontSize; size >= 13f; size -= 0.5f)
+        {
+            var candidate = Palette.FontOf("Bahnschrift", size, FontStyle.Bold);
+            var measured = graphics.MeasureString(text, candidate, new SizeF(bounds.Width - 12, bounds.Height), format);
+            if (measured.Width <= bounds.Width - 12 && measured.Height <= bounds.Height)
+            {
+                fitted = candidate;
+                break;
+            }
+            candidate.Dispose();
+        }
+
+        fitted ??= Palette.FontOf("Bahnschrift", 13f, FontStyle.Bold);
+        using (fitted)
+        using (var glow = new SolidBrush(Color.FromArgb(78, color)))
+        {
+            foreach (var (x, y) in new[] { (-2f, 0f), (2f, 0f), (0f, -2f), (0f, 2f), (-1f, -1f), (1f, 1f) })
+                graphics.DrawString(text, fitted, glow, RectangleF.Offset(bounds, x, y), format);
+        }
+        using var core = new SolidBrush(color);
+        graphics.DrawString(text, fitted, core, bounds, format);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var graphics = e.Graphics;
@@ -86,10 +123,10 @@ sealed class AlbumMatrixControl : NeonControl
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
-        using (var company = new SolidBrush(Palette.Ink))
-            graphics.DrawString(CompanyName, Palette.Title, company, new RectangleF(16, 8, Width - 32, 26), Palette.Center);
-        using (var venue = new SolidBrush(Palette.Cyan))
-            graphics.DrawString(VenueName, Palette.SmallBold, venue, new RectangleF(12, Height - 82, Width - 24, 18), Palette.Center);
+        DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
+            new RectangleF(14, 4, Width - 28, 48));
+        DrawNeonLabel(graphics, VenueName, 25f, Palette.Magenta,
+            new RectangleF(12, Height - 100, Width - 24, 40));
 
         if (_albums.Length == 0)
         {
@@ -204,8 +241,8 @@ sealed class AlbumMatrixControl : NeonControl
 
     RectangleF CardRect(int slot)
     {
-        const float header = 42f;
-        var footer = 100f;
+        const float header = 60f;
+        var footer = 112f;
         var gap = Math.Max(14f, Width * 0.018f);
         var grid = new RectangleF(gap, header, Width - gap * 2, Height - footer - header);
         var cardW = (grid.Width - gap) / 2f;
