@@ -158,9 +158,6 @@ sealed class AlbumMatrixControl : NeonControl
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
         DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
             new RectangleF(14, 10, Width - 28, 48));
-        DrawNeonLabel(graphics, VenueName, 25f, Palette.Magenta,
-            new RectangleF(12, Height - 100, Width - 24, 40));
-
         if (_albums.Length == 0)
         {
             using var brush = new SolidBrush(Palette.Muted);
