@@ -340,7 +340,7 @@ sealed class RockolaDatabase
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                SELECT EventType, Category, CreditsDelta, MoneyAmount, BarAmount, RockolaAmount
+                SELECT EventType, Category, CreditsDelta, MoneyAmount
                 FROM LedgerEvents
                 WHERE OccurredAtUtc >= $start AND OccurredAtUtc < $end;
                 """;
@@ -353,15 +353,11 @@ sealed class RockolaDatabase
                 var category = reader.GetString(1);
                 var delta = reader.GetInt32(2);
                 var amount = Convert.ToDecimal(reader.GetDouble(3));
-                var bar = Convert.ToDecimal(reader.GetDouble(4));
-                var rockola = Convert.ToDecimal(reader.GetDouble(5));
 
                 if (eventType == "CreditTopUp")
                 {
                     topUpCredits += delta;
                     money += amount;
-                    barShare += bar;
-                    rockolaShare += rockola;
                 }
                 else if (eventType == "Consumption" && categories.ContainsKey(category))
                 {
@@ -376,6 +372,12 @@ sealed class RockolaDatabase
                 }
             }
         }
+
+        // La distribución del período siempre usa el porcentaje vigente en CONFIGURACIÓN,
+        // también para ingresos históricos incluidos en este reporte.
+        var configuredBarPercent = Math.Clamp(ReadDecimal(connection, "BarOwnerPercent", 50m), 0m, 100m);
+        barShare = decimal.Round(money * configuredBarPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        rockolaShare = money - barShare;
 
         int BalanceBefore(string boundary)
         {
