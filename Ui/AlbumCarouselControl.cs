@@ -115,7 +115,7 @@ sealed class AlbumCarouselControl : NeonControl
     int HitTest(Point point)
     {
         if (_albums.Length == 0) return -1;
-        const float contentTop = 60f;
+        const float contentTop = 70f;
         const float contentBottom = 100f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = ClientSize.Width / 2f;
@@ -144,7 +144,7 @@ sealed class AlbumCarouselControl : NeonControl
         Palette.FillRound(g, frame, 22, Palette.Panel);
         Palette.GlowRound(g, RectangleF.Inflate(frame, -1, -1), 22, Palette.Cycle(Phase), 0.6f + 0.4f * MathF.Sin(Phase), true);
         DrawNeonLabel(g, CompanyName, 26f, Palette.Cyan,
-            new RectangleF(14, 4, Width - 28, 48));
+            new RectangleF(14, 12, Width - 28, 48));
 
         if (_albums.Length == 0)
         {
@@ -153,7 +153,7 @@ sealed class AlbumCarouselControl : NeonControl
             return;
         }
 
-        const float contentTop = 42f;
+        const float contentTop = 70f;
         const float contentBottom = 62f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = Width / 2f;
