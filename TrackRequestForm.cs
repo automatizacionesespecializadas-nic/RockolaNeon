@@ -26,7 +26,7 @@ sealed class TrackRequestForm : Form
         BackColor = Palette.Bg;
         ForeColor = Palette.Ink;
         Font = Palette.Body;
-        ClientSize = new Size(720, 340);
+        ClientSize = new Size(720, 380);
 
         Controls.Add(new Label
         {
@@ -92,12 +92,23 @@ sealed class TrackRequestForm : Form
             Controls.Add(_vipButton);
         }
 
+        var cancelButton = new Button();
+        ConfigureChoiceButton(cancelButton, "CANCELAR", Palette.Muted,
+            new Rectangle((ClientSize.Width - 240) / 2, 310, 240, 52), 2);
+        cancelButton.Click += (_, _) =>
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
+        };
+        Controls.Add(cancelButton);
+
         AcceptButton = canNormal ? _normalButton : _vipButton;
-        CancelButton = null;
+        CancelButton = cancelButton;
         if (canNormal)
             _normalButton.TabIndex = 0;
         if (canVip)
             _vipButton.TabIndex = canNormal ? 1 : 0;
+        cancelButton.TabIndex = canNormal || canVip ? 2 : 0;
 
         Shown += (_, _) =>
         {
@@ -105,6 +116,8 @@ sealed class TrackRequestForm : Form
                 _normalButton.Focus();
             else if (canVip)
                 _vipButton.Focus();
+            else
+                cancelButton.Focus();
         };
         KeyDown += (_, e) =>
         {
