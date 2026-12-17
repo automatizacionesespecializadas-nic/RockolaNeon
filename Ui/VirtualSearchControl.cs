@@ -9,13 +9,11 @@ sealed class VirtualSearchControl : NeonControl
     readonly List<RectangleF> _keyRects = [];
     readonly List<string> _keys = [];
     string _query = "";
-    int _tab;
     int _keyIndex;
     int _resultIndex;
     bool _resultsFocused;
     RectangleF _closeRect;
     RectangleF _queryRect;
-    RectangleF[] _tabRects = [];
     RectangleF[] _resultRects = [];
     int _firstVisibleResult;
     RectangleF _clearRect;
@@ -26,7 +24,6 @@ sealed class VirtualSearchControl : NeonControl
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
     public event Action? CloseRequested;
-    public event Action<Album>? AlbumChosen;
     public event Action<Album, int>? TrackChosen;
 
     static readonly string[][] KeyRows =
@@ -55,7 +52,6 @@ sealed class VirtualSearchControl : NeonControl
     public void Open()
     {
         _query = "";
-        _tab = 0;
         _keyIndex = 0;
         _resultIndex = 0;
         _resultsFocused = false;
@@ -90,14 +86,6 @@ sealed class VirtualSearchControl : NeonControl
         }
         Invalidate();
         return true;
-    }
-
-    public void NextTab()
-    {
-        if (!Visible) return;
-        _tab = (_tab + 1) % 3;
-        _resultIndex = 0;
-        RebuildResults();
     }
 
     public bool Activate()
@@ -144,14 +132,6 @@ sealed class VirtualSearchControl : NeonControl
             CloseRequested?.Invoke();
             return true;
         }
-        for (var i = 0; i < _tabRects.Length; i++)
-        {
-            if (!_tabRects[i].Contains(point)) continue;
-            _tab = i;
-            _resultIndex = 0;
-            RebuildResults();
-            return true;
-        }
         if (_clearRect.Contains(point)) { Clear(); return true; }
         if (_backspaceRect.Contains(point)) { Backspace(); return true; }
         if (_spaceRect.Contains(point)) { Append(" "); return true; }
@@ -179,43 +159,63 @@ sealed class VirtualSearchControl : NeonControl
     {
         if (_resultIndex < 0 || _resultIndex >= _results.Count) return;
         var item = _results[_resultIndex];
-        if (item.Track == null) AlbumChosen?.Invoke(item.Album);
-        else TrackChosen?.Invoke(item.Album, item.Album.Tracks.IndexOf(item.Track));
+        if (item.Track != null)
+            TrackChosen?.Invoke(item.Album, item.Album.Tracks.IndexOf(item.Track));
     }
 
     void RebuildResults()
     {
         _results.Clear();
-        var q = NormalizeSearch(_query);
-        if (_tab == 0)
+        var query = NormalizeSearch(_query.Trim());
+        if (query.Length == 0)
         {
-            foreach (var group in _catalog
-                .Where(a => q.Length == 0 || NormalizeSearch(a.Artist).Contains(q, StringComparison.Ordinal))
-                .GroupBy(a => a.Artist, StringComparer.CurrentCultureIgnoreCase)
-                .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
-            {
-                var album = group.First();
-                _results.Add((album, null, group.Key, $"{group.Count()} DISCOS"));
-            }
+            _resultIndex = 0;
+            Invalidate();
+            return;
         }
-        else if (_tab == 1)
+
+        // Prioridad de coincidencia: artista completo, luego álbum completo,
+        // y finalmente coincidencias directas de canción.
+        var artistAlbums = _catalog
+            .Where(a => NormalizeSearch(a.Artist).Contains(query, StringComparison.Ordinal))
+            .ToList();
+
+        IEnumerable<Album> matchedAlbums;
+        if (artistAlbums.Count > 0)
         {
-            foreach (var album in _catalog.Where(a => q.Length == 0 ||
-                NormalizeSearch(a.Title).Contains(q, StringComparison.Ordinal) ||
-                NormalizeSearch(a.Artist).Contains(q, StringComparison.Ordinal))
-                .OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase))
-                _results.Add((album, null, album.Title, album.Artist));
+            matchedAlbums = artistAlbums;
+        }
+        else
+        {
+            var albumMatches = _catalog
+                .Where(a => NormalizeSearch(a.Title).Contains(query, StringComparison.Ordinal))
+                .ToList();
+            matchedAlbums = albumMatches;
+        }
+
+        if (matchedAlbums.Any())
+        {
+            foreach (var album in matchedAlbums)
+                foreach (var track in album.Tracks)
+                    _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
         }
         else
         {
             foreach (var album in _catalog)
                 foreach (var track in album.Tracks)
-                    if (q.Length == 0 || NormalizeSearch(track.Title).Contains(q, StringComparison.Ordinal) ||
-                        NormalizeSearch(track.Artist).Contains(q, StringComparison.Ordinal) ||
-                        NormalizeSearch(album.Title).Contains(q, StringComparison.Ordinal))
+                    if (NormalizeSearch(track.Title).Contains(query, StringComparison.Ordinal) ||
+                        NormalizeSearch(track.Artist).Contains(query, StringComparison.Ordinal))
                         _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
-            _results.Sort((a,b) => string.Compare(a.Label,b.Label,StringComparison.CurrentCultureIgnoreCase));
         }
+
+        _results.Sort((a, b) =>
+        {
+            var byArtist = string.Compare(a.Album.Artist, b.Album.Artist, StringComparison.CurrentCultureIgnoreCase);
+            if (byArtist != 0) return byArtist;
+            var byAlbum = string.Compare(a.Album.Title, b.Album.Title, StringComparison.CurrentCultureIgnoreCase);
+            if (byAlbum != 0) return byAlbum;
+            return string.Compare(a.Label, b.Label, StringComparison.CurrentCultureIgnoreCase);
+        });
         _resultIndex = Math.Clamp(_resultIndex, 0, Math.Max(0, _results.Count - 1));
         Invalidate();
     }
@@ -234,25 +234,12 @@ sealed class VirtualSearchControl : NeonControl
         using var muted = new SolidBrush(Palette.Muted);
         using var cyan = new SolidBrush(Palette.Cyan);
         using var magenta = new SolidBrush(Palette.Magenta);
-        g.DrawString("BUSCADOR NEON", Palette.Title, cyan, new RectangleF(pad, 12, Width - pad * 2 - 70, headerH - 8));
+        g.DrawString("BUSCADOR GLOBAL NEON", Palette.Title, cyan, new RectangleF(pad, 12, Width - pad * 2 - 70, headerH - 8));
         _closeRect = new RectangleF(Width - pad - 48, 12, 46, 42);
         Palette.FillRound(g, _closeRect, 12, Color.FromArgb(50, Palette.Magenta));
         g.DrawString("×", Palette.NowTitle, magenta, _closeRect, Palette.Center);
 
-        var tabsY = headerH + 8;
-        var tabW = (Width - pad * 2) / 3f;
-        _tabRects = new RectangleF[3];
-        string[] tabs = ["ARTISTAS", "DISCOS", "CANCIONES"];
-        for (var i = 0; i < 3; i++)
-        {
-            _tabRects[i] = new RectangleF(pad + i * tabW, tabsY, tabW - 8, 38);
-            var selected = i == _tab;
-            Palette.FillRound(g, _tabRects[i], 10, selected ? Color.FromArgb(58, Palette.Cyan) : Color.FromArgb(24, 255,255,255));
-            if (selected) Palette.GlowRound(g, _tabRects[i], 10, Palette.Cyan, 0.8f, true);
-            g.DrawString(tabs[i], Palette.SmallBold, selected ? cyan : muted, _tabRects[i], Palette.Center);
-        }
-
-        var queryY = tabsY + 48;
+        var queryY = headerH + 8;
         _queryRect = new RectangleF(pad, queryY, Width - pad * 2 - 110, 44);
         Palette.FillRound(g, _queryRect, 10, Color.FromArgb(235, 20, 29, 48));
         Palette.GlowRound(g, _queryRect, 10, Palette.Cyan, 0.55f, false);
@@ -312,12 +299,31 @@ sealed class VirtualSearchControl : NeonControl
             g.DrawString(item.Label, Palette.BodyBold, selected ? white : cyan,
                 new RectangleF(rect.X + 12, rect.Y, rect.Width * 0.58f, rect.Height), Palette.LeftMiddle);
             g.DrawString(item.Detail, Palette.Small, muted,
-                new RectangleF(rect.X + rect.Width * 0.61f, rect.Y, rect.Width * 0.37f, rect.Height), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
+                new RectangleF(rect.X + rect.Width * 0.43f, rect.Y, rect.Width * 0.40f, rect.Height), Palette.LeftMiddle);
+            var media = MediaKind(item.Track);
+            var mediaColor = media == "KARAOKE" ? Palette.Magenta : media == "VIDEO" ? Palette.Cyan : Palette.Lime;
+            var mediaRect = new RectangleF(rect.Right - 112, rect.Y, 104, rect.Height);
+            using var mediaBrush = new SolidBrush(mediaColor);
+            g.DrawString(media == "KARAOKE" ? "♫ KARAOKE" : media == "VIDEO" ? "▶ VIDEO" : "♪ AUDIO",
+                Palette.SmallBold, mediaBrush, mediaRect, Palette.Center);
         }
-        if (_results.Count == 0)
+        if (_query.Trim().Length == 0)
+            g.DrawString("ESCRIBE ARTISTA, ÁLBUM O CANCIÓN", Palette.BodyBold, muted, resultsArea, Palette.Center);
+        else if (_results.Count == 0)
             g.DrawString("SIN RESULTADOS", Palette.BodyBold, muted, resultsArea, Palette.Center);
-        g.DrawString($"{_results.Count} RESULTADOS  ·  ↑↓ RESULTADOS / TECLAS  ·  ENTER SELECCIONAR  ·  ESC CERRAR",
+        g.DrawString($"{_results.Count} CANCIONES  ·  ↑↓ RESULTADOS / TECLAS  ·  ENTER SELECCIONAR  ·  ESC CERRAR",
             Palette.Small, muted, new RectangleF(pad, Height - 30, Width - pad * 2, 22), Palette.Center);
+    }
+
+    static string MediaKind(Track? track)
+    {
+        if (track == null) return "AUDIO";
+        var path = track.FilePath ?? "";
+        var title = track.Title;
+        if (path.Contains("karaoke", StringComparison.OrdinalIgnoreCase) ||
+            title.Contains("karaoke", StringComparison.OrdinalIgnoreCase))
+            return "KARAOKE";
+        return track.IsVideo ? "VIDEO" : "AUDIO";
     }
 
     static string NormalizeSearch(string value)
