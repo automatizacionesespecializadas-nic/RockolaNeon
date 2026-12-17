@@ -18,6 +18,11 @@ sealed class MainForm : Form
     readonly AlphabetCarousel _alphabetCarousel = new();
     readonly AlbumCarouselControl _albumCarousel = new();
     readonly System.Windows.Forms.Timer _arrowHoldTimer;
+    readonly System.Windows.Forms.Timer _secretExitTimer;
+    readonly List<Keys> _secretExitPending = [];
+    readonly HashSet<Keys> _secretExitPressed = [];
+    static readonly Keys[] SecretExitSequence = [Keys.Right, Keys.Right, Keys.Left, Keys.Left, Keys.Up, Keys.Down, Keys.Enter];
+    DateTime _secretExitStarted;
     Keys _heldArrow;
     bool _longArrowTriggered;
     bool _carouselSkin;
@@ -108,6 +113,9 @@ sealed class MainForm : Form
         };
         _tracks.IsQueued = IsQueued;
 
+        _secretExitTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+        _secretExitTimer.Tick += (_, _) => FlushSecretExitSequence();
+
         _arrowHoldTimer = new System.Windows.Forms.Timer { Interval = 2000 };
         _arrowHoldTimer.Tick += (_, _) =>
         {
@@ -147,6 +155,8 @@ sealed class MainForm : Form
         _timer.Dispose();
         _arrowHoldTimer.Stop();
         _arrowHoldTimer.Dispose();
+        _secretExitTimer.Stop();
+        _secretExitTimer.Dispose();
         _video.MediaPlayer = null;
         _audio.Dispose();
         _library.DisposeCovers();
@@ -157,6 +167,8 @@ sealed class MainForm : Form
     {
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
+        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretExitKey(key))
+            return true;
         switch (key)
         {
             case Keys.F1:
@@ -219,6 +231,7 @@ sealed class MainForm : Form
 
     protected override void OnKeyUp(KeyEventArgs e)
     {
+        _secretExitPressed.Remove(e.KeyCode);
         base.OnKeyUp(e);
         if (e.KeyCode == _heldArrow)
         {
@@ -426,6 +439,76 @@ sealed class MainForm : Form
             _albumCarousel.BringToFront();
         else
             _matrix.BringToFront();
+    }
+
+    bool HandleSecretExitKey(Keys key)
+    {
+        if (_secretExitPending.Count > 0 && _secretExitPressed.Contains(key))
+            return true;
+
+        var next = _secretExitPending.Count;
+        if (key == SecretExitSequence[next])
+        {
+            if (next == 0)
+            {
+                _secretExitStarted = DateTime.UtcNow;
+                _secretExitTimer.Start();
+            }
+            _secretExitPressed.Add(key);
+            _secretExitPending.Add(key);
+            if (_secretExitPending.Count == SecretExitSequence.Length)
+            {
+                var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
+                _secretExitTimer.Stop();
+                _secretExitPending.Clear();
+                _secretExitPressed.Clear();
+                if (elapsed < 3000)
+                    Close();
+                return true;
+            }
+            return true;
+        }
+
+        if (_secretExitPending.Count > 0)
+            FlushSecretExitSequence();
+
+        if (key == SecretExitSequence[0])
+        {
+            _secretExitStarted = DateTime.UtcNow;
+            _secretExitTimer.Start();
+            _secretExitPending.Add(key);
+            _secretExitPressed.Add(key);
+            return true;
+        }
+        return false;
+    }
+
+    void FlushSecretExitSequence()
+    {
+        _secretExitTimer.Stop();
+        if (_secretExitPending.Count == 0)
+            return;
+
+        var pending = _secretExitPending.ToArray();
+        _secretExitPending.Clear();
+        _secretExitPressed.Clear();
+        foreach (var key in pending)
+        {
+            switch (key)
+            {
+                case Keys.Left:
+                case Keys.Right:
+                    if (_overlay) NudgeLetter(key == Keys.Left ? -1 : 1);
+                    else MoveAlbum(key == Keys.Left ? -1 : 1);
+                    break;
+                case Keys.Up:
+                case Keys.Down:
+                    SetZone(FocusZone.Tracks);
+                    MoveTrack(key == Keys.Up ? -1 : 1);
+                    TouchOverlay();
+                    break;
+            }
+        }
     }
 
     void Move(int delta)
