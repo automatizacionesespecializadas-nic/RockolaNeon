@@ -114,13 +114,13 @@ sealed class MainForm : Form, IMessageFilter
         _virtualSearch.CloseRequested += HideOverlay;
         _virtualSearch.AlbumChosen += album =>
         {
-            var index = _library.Albums.FindIndex(item => item.Id == album.Id);
+            var index = _visible.FindIndex(item => item.Id == album.Id);
             if (index >= 0) SelectAlbum(index, FocusZone.Albums);
             HideOverlay();
         };
         _virtualSearch.TrackChosen += (album, trackIndex) =>
         {
-            var index = _library.Albums.FindIndex(item => item.Id == album.Id);
+            var index = _visible.FindIndex(item => item.Id == album.Id);
             if (index >= 0)
             {
                 SelectAlbum(index, FocusZone.Tracks);
