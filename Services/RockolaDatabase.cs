@@ -97,9 +97,10 @@ sealed class RockolaDatabase
         return command.ExecuteScalar() as string ?? fallback;
     }
 
-    void WriteSetting(SqliteConnection connection, string key, string value)
+    void WriteSetting(SqliteConnection connection, string key, string value, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO Settings(Key, Value) VALUES ($key, $value)
             ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;
@@ -130,11 +131,11 @@ sealed class RockolaDatabase
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
-        WriteSetting(connection, "CompanyName", settings.CompanyName.Trim());
-        WriteSetting(connection, "VenueName", settings.VenueName.Trim());
-        WriteSetting(connection, "AudioCreditCost", Math.Max(1, settings.AudioCreditCost).ToString());
-        WriteSetting(connection, "VideoCreditCost", Math.Max(1, settings.VideoCreditCost).ToString());
-        WriteSetting(connection, "Credits", Math.Max(0, settings.Credits).ToString());
+        WriteSetting(connection, "CompanyName", settings.CompanyName.Trim(), transaction);
+        WriteSetting(connection, "VenueName", settings.VenueName.Trim(), transaction);
+        WriteSetting(connection, "AudioCreditCost", Math.Max(1, settings.AudioCreditCost).ToString(), transaction);
+        WriteSetting(connection, "VideoCreditCost", Math.Max(1, settings.VideoCreditCost).ToString(), transaction);
+        WriteSetting(connection, "Credits", Math.Max(0, settings.Credits).ToString(), transaction);
         transaction.Commit();
     }
 
