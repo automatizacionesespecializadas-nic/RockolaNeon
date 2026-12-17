@@ -256,7 +256,7 @@ sealed class MainForm : Form, IMessageFilter
             return true;
         }
 
-        RegisterUserActivity();
+        RegisterUserActivity(restoreIdleDisplay: key is not (Keys.Left or Keys.Right) || _overlay || _carouselSkin);
         HandleArrowKey(key);
         return true;
     }
@@ -303,8 +303,8 @@ sealed class MainForm : Form, IMessageFilter
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
+        RegisterUserActivity(restoreIdleDisplay: key is not (Keys.Left or Keys.Right) || _overlay || _carouselSkin);
         var control = (keyData & Keys.Control) == Keys.Control;
         if (_overlay)
         {
@@ -736,8 +736,20 @@ sealed class MainForm : Form, IMessageFilter
     {
         if (_visible.Count == 0)
             return;
-        var current = _albumIndex < 0 ? 0 : _albumIndex;
-        _albumIndex = ((current + delta) % _visible.Count + _visible.Count) % _visible.Count;
+
+        // Mientras se muestra la matriz aleatoria, las flechas siguen el orden
+        // visual de sus cuatro espacios y no el índice del catálogo original.
+        if (!_carouselSkin && _idleAlbumDisplayActive &&
+            _matrix.TryGetRandomDisplayNeighbor(_albumIndex, delta, out var visualNeighbor))
+        {
+            _albumIndex = visualNeighbor;
+        }
+        else
+        {
+            var current = _albumIndex < 0 ? 0 : _albumIndex;
+            _albumIndex = ((current + delta) % _visible.Count + _visible.Count) % _visible.Count;
+        }
+
         _trackIndex = 0;
         BindSelection();
     }
@@ -827,14 +839,14 @@ sealed class MainForm : Form, IMessageFilter
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
 
-    void RegisterUserActivity()
+    void RegisterUserActivity(bool restoreIdleDisplay = true)
     {
         _lastUserActivity = DateTime.UtcNow;
 
-        // La interacción manual termina la presentación aleatoria de álbumes,
-        // pero nunca interrumpe el audio ambiental que ya está reproduciéndose.
-        // La pista termina normalmente; una solicitud nueva seguirá su flujo habitual.
-        if (_idleAlbumDisplayActive)
+        // La navegación horizontal conserva el orden visual aleatorio para que
+        // la siguiente flecha avance al espacio contiguo que el usuario ve.
+        // Las demás interacciones restauran el catálogo como antes.
+        if (restoreIdleDisplay && _idleAlbumDisplayActive)
             RestoreIdleAlbumDisplay();
     }
 
