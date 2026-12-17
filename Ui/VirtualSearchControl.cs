@@ -314,7 +314,7 @@ sealed class VirtualSearchControl : NeonControl
             g.DrawString(item.Detail, Palette.Small, muted,
                 new RectangleF(rect.X + rect.Width * 0.43f, rect.Y, rect.Width * 0.40f, rect.Height), Palette.LeftMiddle);
             var media = MediaKind(item.Track);
-            var mediaColor = media == "KARAOKE" ? Palette.Magenta : media == "VIDEO" ? Palette.Cyan : Palette.Lime;
+            var mediaColor = media == "KARAOKE" ? Palette.Magenta : media == "VIDEO" ? Palette.Cyan : Palette.Green;
             var mediaRect = new RectangleF(rect.Right - 112, rect.Y, 104, rect.Height);
             using var mediaBrush = new SolidBrush(mediaColor);
             g.DrawString(media == "KARAOKE" ? "🎤 KARAOKE" : media == "VIDEO" ? "▶ VIDEO" : "♪ AUDIO",
