@@ -22,6 +22,10 @@ sealed class MaintenanceForm : Form
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
+    readonly TabControl _tabs = new();
+    readonly TabPage _configurationTab = new("CONFIGURACIÓN");
+    readonly TabPage _dashboardTab = new("DASHBOARD");
+    TabPage _activeTab = null!;
 
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
@@ -37,6 +41,15 @@ sealed class MaintenanceForm : Form
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
         ClientSize = new Size(820, 1035);
         BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
+
+        _tabs.Bounds = new Rectangle(24, 72, 772, 858);
+        _tabs.Font = Palette.BodyBold;
+        _tabs.BackColor = Palette.Bg;
+        _tabs.ForeColor = Palette.Cyan;
+        _tabs.TabPages.Add(_configurationTab);
+        _tabs.TabPages.Add(_dashboardTab);
+        Controls.Add(_tabs);
+        _activeTab = _configurationTab;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
             ForeColor = Palette.Cyan, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
@@ -77,21 +90,22 @@ sealed class MaintenanceForm : Form
         _musicFolder.ReadOnly = true;
         ConfigureText(_musicFolder, settings.MusicFolderPath, 48, 606, 560);
         var browse = MakeButton("EXAMINAR", Palette.Cyan, 624, 604, 148, 40);
-        browse.Click += (_, _) => SelectMusicFolder(); Controls.Add(browse);
+        browse.Click += (_, _) => SelectMusicFolder(); _activeTab.Controls.Add(browse);
         var process = MakeButton("PROCESAR", Palette.Magenta, 48, 660, 180, 42);
         process.Click += (_, _) => ProcessMusicFolder(); Controls.Add(process);
         _scanSummary.Text = "Selecciona una carpeta y pulsa PROCESAR para analizar su contenido.";
         _scanSummary.ForeColor = Palette.Muted; _scanSummary.Font = Palette.Small;
         _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(250, 656, 522, 64);
-        Controls.Add(_scanSummary);
+        _activeTab.Controls.Add(_scanSummary);
 
+        _activeTab = _dashboardTab;
         AddLabel("REPORTE CONTABLE · PERÍODO", 48, 742);
         ConfigureDate(_reportFrom, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 48, 770);
         ConfigureDate(_reportTo, DateTime.Today, 300, 770);
         AddLabel("DESDE", 48, 750);
         AddLabel("HASTA", 300, 750);
         var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 550, 768, 222, 40);
-        report.Click += (_, _) => QueryReport(); Controls.Add(report);
+        report.Click += (_, _) => QueryReport(); _activeTab.Controls.Add(report);
         BuildReportDashboard();
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
@@ -107,21 +121,21 @@ sealed class MaintenanceForm : Form
         AcceptButton = save; CancelButton = cancel;
     }
 
-    void AddLabel(string text, int x, int y) => Controls.Add(new Label { Text = text,
+    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text,
         ForeColor = Palette.Muted, Font = Palette.SmallBold, AutoSize = true, Location = new Point(x, y) });
 
     void ConfigureText(TextBox box, string value, int x, int y, int width)
     {
         box.Text = value; box.Font = Palette.Body; box.BackColor = Palette.Panel;
         box.ForeColor = Palette.Ink; box.BorderStyle = BorderStyle.FixedSingle;
-        box.Bounds = new Rectangle(x, y, width, 38); Controls.Add(box);
+        box.Bounds = new Rectangle(x, y, width, 38); _activeTab.Controls.Add(box);
     }
 
     void ConfigureNumber(NumericUpDown control, int value, int x, int y)
     {
         control.Minimum = 1; control.Maximum = 100; control.Value = Math.Clamp(value, 1, 100);
         control.Font = Palette.Body; control.BackColor = Palette.Panel; control.ForeColor = Palette.Cyan;
-        control.Bounds = new Rectangle(x, y, 250, 38); Controls.Add(control);
+        control.Bounds = new Rectangle(x, y, 250, 38); _activeTab.Controls.Add(control);
     }
 
     void ConfigureDecimal(NumericUpDown control, decimal value, int x, int y, int width,
@@ -130,7 +144,7 @@ sealed class MaintenanceForm : Form
         control.Maximum = maximum; control.Minimum = minimum; control.DecimalPlaces = decimals;
         control.Increment = increment; control.Value = Math.Clamp(value, minimum, maximum);
         control.Font = Palette.Body; control.BackColor = Palette.Panel; control.ForeColor = Palette.Cyan;
-        control.Bounds = new Rectangle(x, y, width, 38); Controls.Add(control);
+        control.Bounds = new Rectangle(x, y, width, 38); _activeTab.Controls.Add(control);
     }
 
     void ConfigureDate(DateTimePicker picker, DateTime value, int x, int y)
@@ -139,7 +153,7 @@ sealed class MaintenanceForm : Form
         picker.Value = value;
         picker.Font = Palette.Body; picker.CalendarMonthBackground = Palette.Panel;
         picker.CalendarForeColor = Palette.Ink;
-        picker.Bounds = new Rectangle(x, y, 220, 36); Controls.Add(picker);
+        picker.Bounds = new Rectangle(x, y, 220, 36); _activeTab.Controls.Add(picker);
     }
 
     void BuildReportDashboard()
@@ -147,7 +161,7 @@ sealed class MaintenanceForm : Form
         _reportPanel.Bounds = new Rectangle(48, 810, 724, 132);
         _reportPanel.BackColor = Palette.Bg;
         _reportPanel.Controls.Clear();
-        Controls.Add(_reportPanel);
+        _activeTab.Controls.Add(_reportPanel);
         AddReportCard("INGRESOS DEL PERÍODO", "Consulta un período para ver los resultados",
             Palette.Cyan, 0, 0, 352, 44, "income");
         AddReportCard("DISTRIBUCIÓN", "Bar: —   ·   Rockola Neon: —",
