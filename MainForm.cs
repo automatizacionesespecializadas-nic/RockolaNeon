@@ -333,7 +333,7 @@ sealed class MainForm : Form
 
         _arrowHoldTimer.Stop();
         // Solo cuando el buscador A-Z está abierto, el toque corto cambia la letra.
-        if (!_longArrowTriggered && _overlay && key is Keys.Left or Keys.Right)
+        if (!_longArrowTriggered && _overlay && (key is Keys.Left or Keys.Right))
             NudgeLetter(key == Keys.Left ? -1 : 1);
 
         _heldArrow = Keys.None;
