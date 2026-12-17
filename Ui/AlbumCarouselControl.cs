@@ -6,6 +6,8 @@ sealed class AlbumCarouselControl : NeonControl
 {
     Album[] _albums = [];
     public int SelectedIndex { get; set; } = -1;
+    public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
+    public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     public float Phase { get; set; }
     public event EventHandler<int>? AlbumSelected;
 
@@ -74,9 +76,12 @@ sealed class AlbumCarouselControl : NeonControl
     int HitTest(Point point)
     {
         if (_albums.Length == 0) return -1;
+        const float contentTop = 42f;
+        const float contentBottom = 62f;
+        var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = ClientSize.Width / 2f;
-        var cardW = Math.Min(Width * 0.34f, Height * 0.78f);
-        var cardH = Math.Min(Height * 0.78f, cardW * 1.15f);
+        var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
+        var cardH = Math.Min(contentHeight * 0.78f, cardW * 1.15f);
         var gap = cardW * 0.16f;
         foreach (var offset in VisibleOffsets())
         {
@@ -85,7 +90,7 @@ sealed class AlbumCarouselControl : NeonControl
             var w = cardW * scale;
             var h = cardH * scale;
             var x = center + offset * (cardW * 0.72f + gap) - w / 2f;
-            var y = (Height - h) / 2f - (offset == 0 ? 8 : 0);
+            var y = contentTop + (contentHeight - h) / 2f - (offset == 0 ? 8 : 0);
             if (new RectangleF(x, y, w, h).Contains(point)) return index;
         }
         return -1;
@@ -99,6 +104,8 @@ sealed class AlbumCarouselControl : NeonControl
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(g, frame, 22, Palette.Panel);
         Palette.GlowRound(g, RectangleF.Inflate(frame, -1, -1), 22, Palette.Cycle(Phase), 0.6f + 0.4f * MathF.Sin(Phase), true);
+        using (var company = new SolidBrush(Palette.Ink))
+            g.DrawString(CompanyName, Palette.Title, company, new RectangleF(16, 8, Width - 32, 26), Palette.Center);
 
         if (_albums.Length == 0)
         {
@@ -107,9 +114,12 @@ sealed class AlbumCarouselControl : NeonControl
             return;
         }
 
+        const float contentTop = 42f;
+        const float contentBottom = 62f;
+        var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = Width / 2f;
-        var cardW = Math.Min(Width * 0.34f, Height * 0.78f);
-        var cardH = Math.Min(Height * 0.78f, cardW * 1.15f);
+        var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
+        var cardH = Math.Min(contentHeight * 0.78f, cardW * 1.15f);
         var gap = cardW * 0.16f;
 
         foreach (var offset in VisibleOffsets())
@@ -120,7 +130,7 @@ sealed class AlbumCarouselControl : NeonControl
             var w = cardW * scale;
             var h = cardH * scale;
             var x = center + offset * (cardW * 0.72f + gap) - w / 2f;
-            var y = (Height - h) / 2f - (selected ? 8 : 0);
+            var y = contentTop + (contentHeight - h) / 2f - (selected ? 8 : 0);
             var rect = new RectangleF(x, y, w, h);
             Palette.FillRound(g, rect, 18, selected ? Color.FromArgb(255, 25, 17, 40) : Palette.Card);
             if (selected)
@@ -160,6 +170,8 @@ sealed class AlbumCarouselControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
+        using var venue = new SolidBrush(Palette.Cyan);
+        g.DrawString(VenueName, Palette.SmallBold, venue, new RectangleF(12, Height - 57, Width - 24, 20), Palette.Center);
         g.DrawString($"{SelectedIndex + 1} / {_albums.Length}     ·     ← → ÁLBUMES     ·     ↑ ↓ CANCIONES     ·     MANTENER ← / → PARA BUSCAR A–Z",
             Palette.SmallBold, muted, new RectangleF(12, Height - 32, Width - 24, 22), Palette.Center);
     }
