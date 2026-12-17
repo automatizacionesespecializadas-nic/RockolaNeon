@@ -198,6 +198,12 @@ sealed class RockolaDatabase
             System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
     }
 
+    public void SaveMusicFolderPath(string path)
+    {
+        using var connection = Open();
+        WriteSetting(connection, "MusicFolderPath", Path.GetFullPath(path));
+    }
+
     public void SaveSettings(RockolaSettings settings)
     {
         using var connection = Open();
