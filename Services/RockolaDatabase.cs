@@ -14,7 +14,8 @@ sealed record RockolaSettings(
     string MusicFolderPath,
     decimal PricePerCredit,
     decimal BarOwnerPercent,
-    int IdleRandomMinutes);
+    int IdleRandomMinutes,
+    int IdleAlbumShuffleSeconds);
 
 sealed record ConsumptionReport(int Tracks, int Credits, decimal Equivalent);
 
@@ -123,6 +124,7 @@ sealed class RockolaDatabase
         SetDefault(connection, "PricePerCredit", "5.00");
         SetDefault(connection, "BarOwnerPercent", "50");
         SetDefault(connection, "IdleRandomMinutes", "5");
+        SetDefault(connection, "IdleAlbumShuffleSeconds", "3");
 
         if (ReadSetting(connection, "LedgerInitialized", "0") != "1")
         {
@@ -179,7 +181,8 @@ sealed class RockolaDatabase
             ReadSetting(connection, "MusicFolderPath", ""),
             ReadDecimal(connection, "PricePerCredit", 5m),
             ReadDecimal(connection, "BarOwnerPercent", 50m),
-            Math.Clamp(ReadInt(connection, "IdleRandomMinutes", 5), 1, 180));
+            Math.Clamp(ReadInt(connection, "IdleRandomMinutes", 5), 1, 180),
+            Math.Clamp(ReadInt(connection, "IdleAlbumShuffleSeconds", 3), 1, 60));
     }
 
     int ReadInt(SqliteConnection connection, string key, int fallback)
@@ -210,6 +213,7 @@ sealed class RockolaDatabase
         WriteSetting(connection, "PricePerCredit", Math.Max(0.01m, settings.PricePerCredit).ToString(System.Globalization.CultureInfo.InvariantCulture), transaction);
         WriteSetting(connection, "BarOwnerPercent", Math.Clamp(settings.BarOwnerPercent, 0m, 100m).ToString(System.Globalization.CultureInfo.InvariantCulture), transaction);
         WriteSetting(connection, "IdleRandomMinutes", Math.Clamp(settings.IdleRandomMinutes, 1, 180).ToString(), transaction);
+        WriteSetting(connection, "IdleAlbumShuffleSeconds", Math.Clamp(settings.IdleAlbumShuffleSeconds, 1, 60).ToString(), transaction);
         transaction.Commit();
     }
 
