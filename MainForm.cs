@@ -263,17 +263,12 @@ sealed class MainForm : Form, IMessageFilter
             return true;
         }
 
+        // Mapeo fijo e independiente del diseño:
+        // izquierda/derecha cambian de álbum; arriba/abajo recorren sus canciones.
+        // No se debe reutilizar el mismo movimiento para las cuatro direcciones.
         _lastTrackNavigation = DateTime.UtcNow;
-        if (_carouselSkin)
-        {
-            SetZone(FocusZone.Tracks);
-            MoveTrack(key == Keys.Up ? -1 : 1);
-        }
-        else
-        {
-            SetZone(FocusZone.Albums);
-            MoveAlbum(key == Keys.Up ? -1 : 1);
-        }
+        SetZone(FocusZone.Tracks);
+        MoveTrack(key == Keys.Up ? -1 : 1);
         TouchOverlay();
         return true;
     }
