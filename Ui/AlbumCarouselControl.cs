@@ -6,6 +6,8 @@ sealed class AlbumCarouselControl : NeonControl
 {
     Album[] _albums = [];
     int _selectedIndex = -1;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public int SelectedIndex
     {
         get => _selectedIndex;
@@ -16,8 +18,14 @@ sealed class AlbumCarouselControl : NeonControl
             _selectedIndex = next; Invalidate();
         }
     }
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
     public event EventHandler<int>? AlbumSelected;
 
