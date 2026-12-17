@@ -37,6 +37,7 @@ sealed class MainForm : Form
     bool _isRandomPlayback;
     bool _idleAlbumDisplayActive;
     QueueItem? _randomItem;
+    QueueItem? _startingQueueItem;
     DateTime _lastUserActivity = DateTime.UtcNow;
     DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
     DateTime _lastIdleRandomAttempt = DateTime.MinValue;
@@ -95,6 +96,7 @@ sealed class MainForm : Form
             .Distinct(StringComparer.CurrentCultureIgnoreCase)
             .Count();
         _audio.Finished += OnAudioFinished;
+        _audio.Started += OnAudioStarted;
 
         _alphabetCarousel.Letters = Letters;
         _alphabetCarousel.Visible = false;
@@ -915,33 +917,10 @@ sealed class MainForm : Form
             HideVideoOutput();
         }
 
+        _startingQueueItem = current;
         _error = _audio.Play(current.Track);
-        if (_error == null && !current.Charged)
-        {
-            if (_credits < current.Cost)
-            {
-                _audio.Stop();
-                _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {current.Cost}";
-            }
-            else
-            {
-                try
-                {
-                    var newBalance = _credits - current.Cost;
-                    _database.RegisterConsumption(newBalance, current.Category, current.Cost,
-                        _settings.PricePerCredit, _settings.BarOwnerPercent,
-                        $"{current.Album.Artist} · {current.Album.Title} · {current.Track.Title}");
-                    _credits = newBalance;
-                    _settings = _settings with { Credits = _credits };
-                    current.Charged = true;
-                }
-                catch (Exception ex)
-                {
-                    _audio.Stop();
-                    _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
-                }
-            }
-        }
+        if (_error != null)
+            _startingQueueItem = null;
 
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
@@ -977,6 +956,62 @@ sealed class MainForm : Form
             _videoOutput.Dispose();
         }
         _videoOutput = null;
+    }
+
+    void OnAudioStarted()
+    {
+        var item = _startingQueueItem;
+        if (item == null || item.Charged || IsDisposed)
+            return;
+
+        try
+        {
+            BeginInvoke(() => RegisterStartedQueueItem(item));
+        }
+        catch (InvalidOperationException)
+        {
+            // La ventana puede estar cerrándose.
+        }
+    }
+
+    void RegisterStartedQueueItem(QueueItem item)
+    {
+        if (IsDisposed || item.Charged ||
+            !ReferenceEquals(CurrentItem, item) ||
+            !ReferenceEquals(_startingQueueItem, item))
+            return;
+
+        if (_credits < item.Cost)
+        {
+            _audio.Stop();
+            _startingQueueItem = null;
+            _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {item.Cost}";
+            PublishNow();
+            return;
+        }
+
+        try
+        {
+            var newBalance = _credits - item.Cost;
+            _database.RegisterConsumption(newBalance, item.Category, item.Cost,
+                _settings.PricePerCredit, _settings.BarOwnerPercent,
+                $"{item.Album.Artist} · {item.Album.Title} · {item.Track.Title}");
+            _credits = newBalance;
+            _settings = _settings with { Credits = _credits };
+            item.Charged = true;
+            _startingQueueItem = null;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _audio.Stop();
+            _startingQueueItem = null;
+            _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
+        }
+
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        PublishNow();
     }
 
     void OnAudioFinished()
@@ -1082,6 +1117,7 @@ sealed class MainForm : Form
 
         _isRandomPlayback = true;
         _randomItem = selected;
+        _startingQueueItem = null;
         _error = _audio.Play(selected.Track);
         if (_error != null)
         {
