@@ -87,7 +87,7 @@ sealed class MaintenanceForm : Form
         report.Click += (_, _) => QueryReport(); Controls.Add(report);
         _reportSummary.Text = "Selecciona el período y pulsa CONSULTAR REPORTE.";
         _reportSummary.ForeColor = Palette.Ink; _reportSummary.Font = Palette.Small;
-        _reportSummary.AutoSize = false; _reportSummary.Bounds = new Rectangle(48, 818, 724, 100);
+        _reportSummary.AutoSize = false; _reportSummary.Bounds = new Rectangle(48, 818, 724, 108);
         _reportSummary.BorderStyle = BorderStyle.FixedSingle;
         _reportSummary.BackColor = Palette.Panel; _reportSummary.Padding = new Padding(10);
         Controls.Add(_reportSummary);
@@ -149,13 +149,15 @@ sealed class MaintenanceForm : Form
                 $"{name}: {item.Tracks:N0} pistas / {item.Credits:N0} créditos / C$ {item.Equivalent:N2}";
             _reportSummary.ForeColor = Palette.Ink;
             _reportSummary.Text = string.Join(Environment.NewLine,
-            [
-                $"CRÉDITOS INGRESADOS: {report.TopUpCredits:N0}  ·  RECAUDACIÓN: C$ {report.MoneyCollected:N2}  ·  BAR: C$ {report.BarShare:N2}  ·  ROCKOLA NEON: C$ {report.RockolaShare:N2}",
+            new[]
+            {
+                $"PERÍODO: {_reportFrom.Value:dd/MM/yyyy} A {_reportTo.Value:dd/MM/yyyy}  ·  CRÉDITOS INGRESADOS: {report.TopUpCredits:N0}  ·  RECAUDACIÓN: C$ {report.MoneyCollected:N2}",
+                $"REPARTO: BAR C$ {report.BarShare:N2}  ·  ROCKOLA NEON C$ {report.RockolaShare:N2}",
                 $"CONSUMO: {report.ConsumedCredits:N0} créditos  ·  EQUIVALENTE: C$ {report.ConsumedEquivalent:N2}",
                 Category("NORMAL AUDIO", report.NormalAudio) + "  |  " + Category("NORMAL VIDEO/KARAOKE", report.NormalVideo),
                 Category("VIP AUDIO", report.VipAudio) + "  |  " + Category("VIP VIDEO/KARAOKE", report.VipVideo),
-                $"REPRODUCCIONES ALEATORIAS GRATUITAS: {report.RandomPlays:N0}  ·  SALDO AL INICIO: {report.BalanceAtStart:N0}  ·  SALDO AL CIERRE: {report.BalanceAtEnd:N0}"
-            ]);
+                $"ALEATORIAS GRATUITAS: {report.RandomPlays:N0}  ·  SALDO INICIAL: {report.BalanceAtStart:N0}  ·  SALDO FINAL: {report.BalanceAtEnd:N0}"
+            });
         }
         catch (Exception ex)
         {
