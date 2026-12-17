@@ -28,6 +28,7 @@ sealed class MainForm : Form
     QueueItem? _currentPriority;
     int _credits;
     readonly int _totalTracks;
+    readonly int _totalArtists;
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -59,6 +60,11 @@ sealed class MainForm : Form
 
         _library = MusicLibrary.Load();
         _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
+        _totalArtists = _library.Albums
+            .Select(album => album.Artist?.Trim())
+            .Where(artist => !string.IsNullOrWhiteSpace(artist))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .Count();
         _audio.Finished += OnAudioFinished;
 
         _alphabetCarousel.Letters = Letters;
@@ -255,24 +261,36 @@ sealed class MainForm : Form
         using (var bottom = new SolidBrush(Color.FromArgb(22, Palette.Green)))
             graphics.FillEllipse(bottom, Width / 3, Height - 160, 420, 220);
 
-        using var ink = new SolidBrush(Palette.Ink);
-        using var magenta = new SolidBrush(Palette.Magenta);
-        using var muted = new SolidBrush(Palette.Muted);
-        using var cyan = new SolidBrush(Palette.Cyan);
-        graphics.DrawString("ROCKOLA", Palette.Logo, ink, 28, 12);
-        var word = graphics.MeasureString("ROCKOLA", Palette.Logo);
-        graphics.DrawString("NEON", Palette.Logo, magenta, 24 + word.Width, 12);
+        var logoX = 28f;
+        var logoY = 10f;
+        var logoHeight = 48f;
+        var logoWord = graphics.MeasureString("ROCKOLA", Palette.Logo).Width;
+        DrawNeonText(graphics, "ROCKOLA", Palette.Logo, Palette.Cyan,
+            new RectangleF(logoX, logoY, logoWord + 4, logoHeight));
+        DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
+            new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
 
-        using var counterFont = Palette.FontOf("Bahnschrift", 21, FontStyle.Bold);
-        using var labelFont = Palette.FontOf("Segoe UI", 11, FontStyle.Bold);
-        var albumCount = _library.Albums.Count.ToString("N0");
-        var trackCount = _totalTracks.ToString("N0");
-        graphics.DrawString(albumCount, counterFont, cyan, 30, 55);
-        var albumCountWidth = graphics.MeasureString(albumCount, counterFont).Width;
-        graphics.DrawString("ÁLBUMES", labelFont, muted, 36 + albumCountWidth, 64);
-        graphics.DrawString(trackCount, counterFont, magenta, 245, 55);
-        var trackCountWidth = graphics.MeasureString(trackCount, counterFont).Width;
-        graphics.DrawString("CANCIONES", labelFont, muted, 251 + trackCountWidth, 64);
+        var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
+        var countersRight = _modeRect.Left - 22f;
+        var countersWidth = Math.Max(0f, countersRight - countersLeft);
+        var counterWidth = countersWidth / 3f;
+        var counterFont = Palette.FontOf("Bahnschrift", 22f, FontStyle.Bold);
+        var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
+        var counterValues = new[]
+        {
+            (_totalArtists.ToString("N0"), "ARTISTAS", Palette.Cyan),
+            (_library.Albums.Count.ToString("N0"), "ÁLBUMES", Palette.Magenta),
+            (_totalTracks.ToString("N0"), "CANCIONES", Palette.Green)
+        };
+        for (var i = 0; i < counterValues.Length; i++)
+        {
+            var item = counterValues[i];
+            var bounds = new RectangleF(countersLeft + i * counterWidth, 5, counterWidth, 68);
+            DrawNeonText(graphics, item.Item1, counterFont, item.Item3,
+                new RectangleF(bounds.X, bounds.Y + 1, bounds.Width, 39));
+            DrawNeonText(graphics, item.Item2, labelFont, item.Item3,
+                new RectangleF(bounds.X, bounds.Y + 39, bounds.Width, 23));
+        }
 
         var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
@@ -700,6 +718,24 @@ sealed class MainForm : Form
             Credits = _credits
         };
         _now.Invalidate();
+    }
+
+    static void DrawNeonText(Graphics graphics, string text, Font font, Color color, RectangleF bounds)
+    {
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+        using (var glow = new SolidBrush(Color.FromArgb(72, color)))
+        {
+            foreach (var (x, y) in new[] { (-1.4f, 0f), (1.4f, 0f), (0f, -1.4f), (0f, 1.4f) })
+                graphics.DrawString(text, font, glow, RectangleF.Offset(bounds, x, y), format);
+        }
+        using var core = new SolidBrush(color);
+        graphics.DrawString(text, font, core, bounds, format);
     }
 
     static void DrawChromeButton(Graphics graphics, Rectangle bounds, string text, Color color)
