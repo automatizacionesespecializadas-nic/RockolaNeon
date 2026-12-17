@@ -268,9 +268,9 @@ sealed class MainForm : Form
                     _arrowHoldTimer.Start();
                     _lastTrackNavigation = DateTime.UtcNow;
 
-                    // En carrusel, izquierda/derecha recorren álbumes.
-                    // En matriz, un toque corto cambia la letra; mantener abre/busca A-Z.
-                    if (!_overlay && _carouselSkin)
+                    // Izquierda/derecha recorren álbumes en ambas vistas.
+                    // Mantener la tecla abre/busca A-Z; un toque corto solo mueve el álbum.
+                    if (!_overlay)
                     {
                         SetZone(FocusZone.Albums);
                         MoveAlbum(key == Keys.Left ? -1 : 1);
@@ -332,9 +332,8 @@ sealed class MainForm : Form
             return;
 
         _arrowHoldTimer.Stop();
-        // En matriz, ←/→ cambia la letra al soltar; en carrusel ya movió álbum.
-        if (!_longArrowTriggered && ( _overlay || !_carouselSkin) &&
-            key is Keys.Left or Keys.Right)
+        // Solo cuando el buscador A-Z está abierto, el toque corto cambia la letra.
+        if (!_longArrowTriggered && _overlay && key is Keys.Left or Keys.Right)
             NudgeLetter(key == Keys.Left ? -1 : 1);
 
         _heldArrow = Keys.None;
