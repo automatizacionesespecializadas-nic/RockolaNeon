@@ -33,7 +33,6 @@ sealed class VideoOutputForm : Form
         if (!Visible)
             Show();
         BringToFront();
-        Activate();
     }
 
     public void DetachMediaPlayer()
