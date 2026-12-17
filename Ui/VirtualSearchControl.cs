@@ -20,6 +20,7 @@ sealed class VirtualSearchControl : NeonControl
     RectangleF _backspaceRect;
     RectangleF _spaceRect;
     RectangleF _enterRect;
+    RectangleF _cancelRect;
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
@@ -68,14 +69,16 @@ sealed class VirtualSearchControl : NeonControl
         {
             if (_resultsFocused)
             {
-                _resultsFocused = false;
-                _keyIndex = _keys.Count; // Volver a la fila de acciones.
+                _resultIndex = Math.Max(0, _resultIndex - 1);
             }
-            else if (_keyIndex >= _keys.Count)
+            else if (_keyIndex < 10 || _keyIndex >= _keys.Count)
             {
-                // Desde las acciones se vuelve a la última fila del teclado,
-                // alineando cada acción con una columna cercana.
-                _keyIndex = 30 + Math.Min(9, (_keyIndex - _keys.Count) * 2);
+                // Desde la primera fila o las acciones se sube a los resultados.
+                if (_results.Count > 0)
+                {
+                    _resultsFocused = true;
+                    _resultIndex = Math.Clamp(_resultIndex, 0, _results.Count - 1);
+                }
             }
             else
             {
@@ -86,7 +89,14 @@ sealed class VirtualSearchControl : NeonControl
         {
             if (_resultsFocused)
             {
-                _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
+                if (_resultIndex < _results.Count - 1)
+                    _resultIndex++;
+                else
+                {
+                    // Al pasar el último resultado se regresa al teclado.
+                    _resultsFocused = false;
+                    _keyIndex = 0;
+                }
             }
             else if (_keyIndex >= _keys.Count)
             {
@@ -102,7 +112,7 @@ sealed class VirtualSearchControl : NeonControl
             }
             else
             {
-                _keyIndex = _keys.Count; // Entrar a BORRAR / LIMPIAR / ESPACIO / ACEPTAR.
+                _keyIndex = _keys.Count; // Acciones del teclado.
             }
         }
         else if (key == Keys.Left)
@@ -118,7 +128,7 @@ sealed class VirtualSearchControl : NeonControl
         else if (key == Keys.Right)
         {
             if (_resultsFocused) _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
-            else if (_keyIndex >= _keys.Count) _keyIndex = Math.Min(_keys.Count + 3, _keyIndex + 1);
+            else if (_keyIndex >= _keys.Count) _keyIndex = Math.Min(_keys.Count + 4, _keyIndex + 1);
             else
             {
                 var rowEnd = Math.Min(_keys.Count - 1, (_keyIndex / 10) * 10 + 9);
@@ -144,6 +154,7 @@ sealed class VirtualSearchControl : NeonControl
             case 1: Clear(); break;
             case 2: Append(" "); break;
             case 3: ChooseResult(); break;
+            case 4: CloseRequested?.Invoke(); break;
             default:
                 if (_keyIndex >= 0 && _keyIndex < _keys.Count)
                     Append(_keys[_keyIndex]);
@@ -187,6 +198,7 @@ sealed class VirtualSearchControl : NeonControl
         if (_backspaceRect.Contains(point)) { _keyIndex = _keys.Count; Backspace(); Invalidate(); return true; }
         if (_spaceRect.Contains(point)) { _keyIndex = _keys.Count + 2; Append(" "); Invalidate(); return true; }
         if (_enterRect.Contains(point)) { _keyIndex = _keys.Count + 3; ChooseResult(); Invalidate(); return true; }
+        if (_cancelRect.Contains(point)) { _keyIndex = _keys.Count + 4; CloseRequested?.Invoke(); return true; }
         for (var i = 0; i < _resultRects.Length; i++)
         {
             if (!_resultRects[i].Contains(point)) continue;
@@ -337,15 +349,17 @@ sealed class VirtualSearchControl : NeonControl
         }
         var bottomY = keyboardTop + 4 * (rowH + keyGap);
         var actionGap = 8f;
-        var actionWidth = (Width - pad * 2 - actionGap * 3) / 4f;
+        var actionWidth = (Width - pad * 2 - actionGap * 4) / 5f;
         _backspaceRect = new RectangleF(pad, bottomY, actionWidth, 40);
         _clearRect = new RectangleF(_backspaceRect.Right + actionGap, bottomY, actionWidth, 40);
         _spaceRect = new RectangleF(_clearRect.Right + actionGap, bottomY, actionWidth, 40);
         _enterRect = new RectangleF(_spaceRect.Right + actionGap, bottomY, actionWidth, 40);
+        _cancelRect = new RectangleF(_enterRect.Right + actionGap, bottomY, actionWidth, 40);
         DrawButton(g, _backspaceRect, "BORRAR", Palette.Cyan, !_resultsFocused && _keyIndex == _keys.Count);
         DrawButton(g, _clearRect, "LIMPIAR", Palette.Magenta, !_resultsFocused && _keyIndex == _keys.Count + 1);
         DrawButton(g, _spaceRect, "ESPACIO", Palette.Cyan, !_resultsFocused && _keyIndex == _keys.Count + 2);
         DrawButton(g, _enterRect, "ACEPTAR", Palette.Magenta, !_resultsFocused && _keyIndex == _keys.Count + 3);
+        DrawButton(g, _cancelRect, "CANCELAR", Palette.Cyan, !_resultsFocused && _keyIndex == _keys.Count + 4);
 
         var resultsTop = queryY + 54;
         var resultsBottom = keyboardTop - 10;
