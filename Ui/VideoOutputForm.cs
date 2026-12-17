@@ -27,11 +27,11 @@ sealed class VideoOutputForm : Form
 
     protected override bool ShowWithoutActivation => true;
 
-    public void ShowOnScreen(Screen screen)
+    public void ShowOnScreen(Screen screen, IWin32Window owner)
     {
         Bounds = screen.Bounds;
         if (!Visible)
-            Show();
+            Show(owner);
         BringToFront();
     }
 
