@@ -242,8 +242,14 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         RegisterUserActivity();
+        HandleArrowKey(key);
+        return true;
+    }
+
+    void HandleArrowKey(Keys key)
+    {
         if (HandleSecretSequenceKey(key))
-            return true;
+            return;
 
         if (key is Keys.Left or Keys.Right)
         {
@@ -260,17 +266,14 @@ sealed class MainForm : Form, IMessageFilter
                     MoveAlbum(key == Keys.Left ? -1 : 1);
                 }
             }
-            return true;
+            return;
         }
 
-        // Mapeo fijo e independiente del diseño:
-        // izquierda/derecha cambian de álbum; arriba/abajo recorren sus canciones.
-        // No se debe reutilizar el mismo movimiento para las cuatro direcciones.
+        // Arriba/abajo siempre recorren las canciones del álbum seleccionado.
         _lastTrackNavigation = DateTime.UtcNow;
         SetZone(FocusZone.Tracks);
         MoveTrack(key == Keys.Up ? -1 : 1);
         TouchOverlay();
-        return true;
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -278,10 +281,17 @@ sealed class MainForm : Form, IMessageFilter
         RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
-        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
+        var isArrow = key is Keys.Left or Keys.Right or Keys.Up or Keys.Down;
+        if (!isArrow && (keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
             return true;
         switch (key)
         {
+            case Keys.Left:
+            case Keys.Right:
+            case Keys.Up:
+            case Keys.Down:
+                HandleArrowKey(key);
+                return true;
             case Keys.F1:
                 ToggleMode();
                 return true;
