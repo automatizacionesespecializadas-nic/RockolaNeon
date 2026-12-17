@@ -1,4 +1,3 @@
-using LibVLCSharp.WinForms;
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
@@ -15,7 +14,7 @@ sealed class MainForm : Form
     readonly AudioEngine _audio = new();
     readonly AlbumMatrixControl _matrix = new();
     readonly TrackListControl _tracks = new();
-    readonly VideoView _video = new();
+    VideoOutputForm? _videoOutput;
     readonly NowPlayingControl _now = new();
     readonly AlphabetCarousel _alphabetCarousel = new();
     readonly AlbumCarouselControl _albumCarousel = new();
@@ -87,11 +86,7 @@ sealed class MainForm : Form
         _alphabetCarousel.Visible = false;
         _albumCarousel.Visible = false;
         _albumCarousel.AlbumSelected += (_, index) => SelectAlbum(index, FocusZone.Tracks);
-        _video.MediaPlayer = _audio.MediaPlayer;
-        _video.Visible = false;
-        _video.BackColor = Color.Black;
         Controls.Add(_matrix);
-        Controls.Add(_video);
         Controls.Add(_tracks);
         Controls.Add(_now);
         Controls.Add(_alphabetCarousel);
@@ -168,7 +163,7 @@ sealed class MainForm : Form
         _arrowHoldTimer.Dispose();
         _secretExitTimer.Stop();
         _secretExitTimer.Dispose();
-        _video.MediaPlayer = null;
+        HideVideoOutput();
         _audio.Dispose();
         _library.DisposeCovers();
         base.OnFormClosed(e);
@@ -344,17 +339,7 @@ sealed class MainForm : Form
         _albumCarousel.Visible = _carouselSkin;
         _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
-        if (_video.Visible)
-        {
-            var videoH = Math.Clamp((int)(rightAvailable * 0.40), 110, 340);
-            _video.Bounds = new Rectangle(rightX, top, rightW, videoH);
-            _tracks.Bounds = new Rectangle(rightX, top + videoH + gap, rightW, Math.Max(80, rightAvailable - videoH - gap));
-        }
-        else
-        {
-            _video.Bounds = new Rectangle(rightX, top, rightW, 1);
-            _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
-        }
+        _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
 
         var alphabetW = Math.Min(980, ClientSize.Width - 80);
         _alphabetCarousel.Bounds = new Rectangle((ClientSize.Width - alphabetW) / 2, (ClientSize.Height - 240) / 2, alphabetW, 240);
@@ -678,6 +663,12 @@ sealed class MainForm : Form
 
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         var track = album.Tracks[_trackIndex];
+        if (track.IsVideo && !HasSecondaryScreen())
+        {
+            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+            PublishNow();
+            return;
+        }
         var cost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         if (_credits < cost)
         {
@@ -752,12 +743,55 @@ sealed class MainForm : Form
         if (current == null)
             return;
 
+        if (current.Track.IsVideo)
+        {
+            if (!TryShowVideoOutput())
+            {
+                _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+                PublishNow();
+                return;
+            }
+        }
+        else
+        {
+            HideVideoOutput();
+        }
+
         _error = _audio.Play(current.Track);
-        _video.Visible = current.Track.IsVideo;
-        LayoutChrome();
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
         PublishNow();
+    }
+
+
+    static bool HasSecondaryScreen() =>
+        Screen.AllScreens.Any(screen => !screen.Primary);
+
+    bool TryShowVideoOutput()
+    {
+        var secondary = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
+        if (secondary == null)
+            return false;
+
+        if (_videoOutput == null || _videoOutput.IsDisposed)
+            _videoOutput = new VideoOutputForm(_audio.MediaPlayer);
+
+        _videoOutput.ShowOnScreen(secondary);
+        return true;
+    }
+
+    void HideVideoOutput()
+    {
+        if (_videoOutput == null)
+            return;
+
+        _videoOutput.DetachMediaPlayer();
+        if (!_videoOutput.IsDisposed)
+        {
+            _videoOutput.Close();
+            _videoOutput.Dispose();
+        }
+        _videoOutput = null;
     }
 
     void OnAudioFinished()
@@ -811,8 +845,7 @@ sealed class MainForm : Form
         _currentPriority = null;
         _queuePos = -1;
         _audio.Stop();
-        _video.Visible = false;
-        LayoutChrome();
+        HideVideoOutput();
         _tracks.NowPlaying = null;
         _tracks.Invalidate();
         PublishNow();
