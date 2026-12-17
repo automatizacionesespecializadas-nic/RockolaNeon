@@ -229,10 +229,15 @@ sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
-        // La ventana de video del segundo monitor pertenece a RockolaNeon.
-        // También capturamos el teclado cuando esa ventana está activa.
+        // Resolver la ventana desde el HWND que realmente recibió la tecla.
+        // ActiveForm no es fiable cuando VLC aloja una ventana nativa de video
+        // o cuando la salida secundaria se muestra sin activación.
+        var targetControl = Control.FromHandle(m.HWnd) ?? Control.FromChildHandle(m.HWnd);
+        var targetForm = targetControl as Form ?? targetControl?.FindForm();
         var activeForm = Form.ActiveForm;
-        if (!Visible || (activeForm != this && activeForm != _videoOutput) ||
+        var belongsToRockola = targetForm == this || targetForm == _videoOutput ||
+            (targetForm == null && (activeForm == this || activeForm == _videoOutput));
+        if (!Visible || !belongsToRockola ||
             m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
             return false;
 
@@ -286,17 +291,10 @@ sealed class MainForm : Form, IMessageFilter
         RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
-        var isArrow = key is Keys.Left or Keys.Right or Keys.Up or Keys.Down;
-        if (!isArrow && (keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
+        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
             return true;
         switch (key)
         {
-            case Keys.Left:
-            case Keys.Right:
-            case Keys.Up:
-            case Keys.Down:
-                HandleArrowKey(key);
-                return true;
             case Keys.F1:
                 ToggleMode();
                 return true;
@@ -1035,7 +1033,7 @@ sealed class MainForm : Form, IMessageFilter
         if (_videoOutput == null || _videoOutput.IsDisposed)
             _videoOutput = new VideoOutputForm(_audio.MediaPlayer);
 
-        _videoOutput.ShowOnScreen(secondary);
+        _videoOutput.ShowOnScreen(secondary, this);
         return true;
     }
 
@@ -1408,7 +1406,6 @@ sealed class MainForm : Form, IMessageFilter
         {
             Title = current?.Track.Title ?? "Silencio",
             Artist = current?.Track.Artist ?? "Elige un álbum, entra a las pistas y pulsa Enter",
-            Album = current?.Album.Title ?? "",
             Cover = current?.Album.Cover,
             Position = current == null ? TimeSpan.Zero : _audio.Position,
             Duration = duration,
