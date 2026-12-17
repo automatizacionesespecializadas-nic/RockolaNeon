@@ -678,7 +678,7 @@ sealed class MainForm : Form
 
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         var track = album.Tracks[_trackIndex];
-        var cost = track.IsVideo ? _settings.VideoCreditCost : _settings.AudioCreditCost;
+        var cost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         if (_credits < cost)
         {
             _error = $"CRÉDITOS INSUFICIENTES · ESTA PISTA REQUIERE {cost}";
@@ -706,10 +706,24 @@ sealed class MainForm : Form
     }
 
     // Las solicitudes prioritarias se agregan después de la pista actual; nunca la interrumpen.
-    public void EnqueuePriority(Album album, Track track)
+    public bool EnqueuePriority(Album album, Track track)
     {
         if (!album.Tracks.Contains(track))
-            return;
+            return false;
+
+        // VIP/Premium usa el saldo general, con una tarifa especial de prioridad.
+        var cost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
+        if (_credits < cost)
+        {
+            _error = $"CRÉDITOS INSUFICIENTES · SOLICITUD VIP REQUIERE {cost}";
+            PublishNow();
+            return false;
+        }
+
+        _credits -= cost;
+        _settings = _settings with { Credits = _credits };
+        _database.SaveCredits(_credits);
+        _error = null;
 
         _priorityQueue.Add(new QueueItem { Album = album, Track = track, IsPriority = true });
         if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
@@ -722,6 +736,7 @@ sealed class MainForm : Form
         {
             PublishNow();
         }
+        return true;
     }
 
     QueueItem? CurrentItem => _currentPriority ??
