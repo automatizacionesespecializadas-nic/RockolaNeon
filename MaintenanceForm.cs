@@ -92,19 +92,19 @@ sealed class MaintenanceForm : Form
         var browse = MakeButton("EXAMINAR", Palette.Cyan, 624, 604, 148, 40);
         browse.Click += (_, _) => SelectMusicFolder(); _activeTab.Controls.Add(browse);
         var process = MakeButton("PROCESAR", Palette.Magenta, 48, 660, 180, 42);
-        process.Click += (_, _) => ProcessMusicFolder(); Controls.Add(process);
+        process.Click += (_, _) => ProcessMusicFolder(); _activeTab.Controls.Add(process);
         _scanSummary.Text = "Selecciona una carpeta y pulsa PROCESAR para analizar su contenido.";
         _scanSummary.ForeColor = Palette.Muted; _scanSummary.Font = Palette.Small;
         _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(250, 656, 522, 64);
         _activeTab.Controls.Add(_scanSummary);
 
         _activeTab = _dashboardTab;
-        AddLabel("REPORTE CONTABLE · PERÍODO", 48, 742);
-        ConfigureDate(_reportFrom, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 48, 770);
-        ConfigureDate(_reportTo, DateTime.Today, 300, 770);
-        AddLabel("DESDE", 48, 750);
-        AddLabel("HASTA", 300, 750);
-        var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 550, 768, 222, 40);
+        AddLabel("REPORTE CONTABLE · PERÍODO", 48, 28);
+        ConfigureDate(_reportFrom, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 48, 62);
+        ConfigureDate(_reportTo, DateTime.Today, 300, 62);
+        AddLabel("DESDE", 48, 40);
+        AddLabel("HASTA", 300, 40);
+        var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 550, 60, 222, 40);
         report.Click += (_, _) => QueryReport(); _activeTab.Controls.Add(report);
         BuildReportDashboard();
 
@@ -158,7 +158,7 @@ sealed class MaintenanceForm : Form
 
     void BuildReportDashboard()
     {
-        _reportPanel.Bounds = new Rectangle(48, 810, 724, 132);
+        _reportPanel.Bounds = new Rectangle(48, 116, 724, 132);
         _reportPanel.BackColor = Palette.Bg;
         _reportPanel.Controls.Clear();
         _activeTab.Controls.Add(_reportPanel);
