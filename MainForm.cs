@@ -35,6 +35,7 @@ sealed class MainForm : Form
     QueueItem? _currentPriority;
     int _credits;
     bool _isRandomPlayback;
+    bool _idleAlbumDisplayActive;
     QueueItem? _randomItem;
     DateTime _lastUserActivity = DateTime.UtcNow;
     DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
@@ -432,31 +433,46 @@ sealed class MainForm : Form
             return;
 
         _lastIdleAlbumShuffle = now;
+        _idleAlbumDisplayActive = true;
+
         if (_carouselSkin)
         {
             if (_visible.Count <= 1)
                 return;
 
-            var next = _albumCarousel.SelectedIndex;
-            while (next == _albumCarousel.SelectedIndex)
+            var next = _albumIndex;
+            while (next == _albumIndex)
                 next = Random.Shared.Next(_visible.Count);
-            _albumCarousel.SelectedIndex = next;
+
+            // El álbum centrado es la selección real: actualiza también su lista de canciones.
+            _albumIndex = next;
+            _trackIndex = 0;
+            BindSelection();
             return;
         }
 
-        // La matriz muestra cuatro álbumes distintos elegidos al azar,
-        // sin cambiar el álbum real seleccionado ni la lista de pistas.
+        // El primer espacio de la matriz es el selector fijo. El álbum que cae
+        // allí se convierte en la selección real y sincroniza la lista de canciones.
         var indices = Enumerable.Range(0, _visible.Count).ToArray();
         for (var i = indices.Length - 1; i > 0; i--)
         {
             var j = Random.Shared.Next(i + 1);
             (indices[i], indices[j]) = (indices[j], indices[i]);
         }
-        _matrix.SetRandomDisplayIndices(indices.Take(Math.Min(4, indices.Length)).ToArray());
+
+        var display = indices.Take(Math.Min(4, indices.Length)).ToArray();
+        if (display.Length == 0)
+            return;
+
+        _albumIndex = display[0];
+        _trackIndex = 0;
+        _matrix.SetRandomDisplayIndices(display);
+        BindSelection();
     }
 
     void RestoreIdleAlbumDisplay()
     {
+        _idleAlbumDisplayActive = false;
         _matrix.UseCatalogOrder();
         _matrix.SelectedIndex = _albumIndex;
         _albumCarousel.SelectedIndex = _albumIndex;
@@ -690,7 +706,8 @@ sealed class MainForm : Form
     void BindSelection()
     {
         var album = SelectedAlbum;
-        _matrix.UseCatalogOrder();
+        if (!_idleAlbumDisplayActive)
+            _matrix.UseCatalogOrder();
         _matrix.SelectedIndex = _albumIndex;
         _albumCarousel.SelectedIndex = _albumIndex;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
@@ -708,6 +725,8 @@ sealed class MainForm : Form
     void RegisterUserActivity()
     {
         _lastUserActivity = DateTime.UtcNow;
+        // La siguiente selección manual vuelve a la navegación normal del catálogo.
+        _idleAlbumDisplayActive = false;
         if (!_isRandomPlayback)
             return;
 
