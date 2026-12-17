@@ -779,17 +779,18 @@ sealed class MainForm : Form
 
         var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
-        var canNormal = _credits >= normalCost;
-        var canVip = _credits >= vipCost;
+        var availableCredits = AvailableCredits;
+        var canNormal = availableCredits >= normalCost;
+        var canVip = availableCredits >= vipCost;
         if (!canNormal && !canVip)
         {
-            _error = $"CRÉDITOS INSUFICIENTES · NORMAL: {normalCost} · VIP: {vipCost}";
+            _error = $"CRÉDITOS INSUFICIENTES · DISPONIBLES: {availableCredits} · NORMAL: {normalCost} · VIP: {vipCost}";
             PublishNow();
             return;
         }
 
         using var confirmation = new TrackRequestForm(
-            track.Title, track.Artist, track.MediaLabel, _credits, normalCost, vipCost);
+            track.Title, track.Artist, track.MediaLabel, availableCredits, normalCost, vipCost);
         if (confirmation.ShowDialog(this) != DialogResult.OK)
             return;
 
@@ -802,31 +803,21 @@ sealed class MainForm : Form
     void EnqueueNormalTrack(Album album, Track track)
     {
         var cost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
-        if (_credits < cost)
+        if (AvailableCredits < cost)
         {
             _error = $"CRÉDITOS INSUFICIENTES · ESTA PISTA REQUIERE {cost}";
             PublishNow();
             return;
         }
 
-        var newBalance = _credits - cost;
         var category = track.IsVideo ? "NormalVideo" : "NormalAudio";
-        try
+        _queue.Add(new QueueItem
         {
-            _database.RegisterConsumption(newBalance, category, cost,
-                _settings.PricePerCredit, _settings.BarOwnerPercent,
-                $"{album.Artist} · {album.Title} · {track.Title}");
-        }
-        catch (Exception ex)
-        {
-            _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
-            PublishNow();
-            return;
-        }
-
-        _queue.Add(new QueueItem { Album = album, Track = track });
-        _credits = newBalance;
-        _settings = _settings with { Credits = _credits };
+            Album = album,
+            Track = track,
+            Cost = cost,
+            Category = category
+        });
         _error = null;
 
         if (CurrentItem == null)
@@ -849,35 +840,25 @@ sealed class MainForm : Form
         if (!album.Tracks.Contains(track))
             return false;
 
-        // VIP/Premium usa el saldo general, con una tarifa especial de prioridad.
         var cost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
-        if (_credits < cost)
+        if (AvailableCredits < cost)
         {
             _error = $"CRÉDITOS INSUFICIENTES · SOLICITUD VIP REQUIERE {cost}";
             PublishNow();
             return false;
         }
 
-        var newBalance = _credits - cost;
         var category = track.IsVideo ? "VipVideo" : "VipAudio";
-        try
+        _priorityQueue.Add(new QueueItem
         {
-            _database.RegisterConsumption(newBalance, category, cost,
-                _settings.PricePerCredit, _settings.BarOwnerPercent,
-                $"{album.Artist} · {album.Title} · {track.Title}");
-        }
-        catch (Exception ex)
-        {
-            _error = $"NO SE PUDO REGISTRAR EL CONSUMO VIP · {ex.Message}";
-            PublishNow();
-            return false;
-        }
-
-        _credits = newBalance;
-        _settings = _settings with { Credits = _credits };
+            Album = album,
+            Track = track,
+            IsPriority = true,
+            Cost = cost,
+            Category = category
+        });
         _error = null;
 
-        _priorityQueue.Add(new QueueItem { Album = album, Track = track, IsPriority = true });
         if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
         {
             _currentPriority = _priorityQueue[0];
@@ -890,6 +871,22 @@ sealed class MainForm : Form
         }
         return true;
     }
+
+    int ReservedCredits
+    {
+        get
+        {
+            var reserved = _currentPriority is { Charged: false } ? _currentPriority.Cost : 0;
+            reserved += _priorityQueue.Where(item => !item.Charged).Sum(item => item.Cost);
+            var firstPending = Math.Max(0, _queuePos);
+            for (var i = firstPending; i < _queue.Count; i++)
+                if (!_queue[i].Charged)
+                    reserved += _queue[i].Cost;
+            return reserved;
+        }
+    }
+
+    int AvailableCredits => Math.Max(0, _credits - ReservedCredits);
 
     QueueItem? CurrentItem => _currentPriority ??
         (_queuePos >= 0 && _queuePos < _queue.Count ? _queue[_queuePos] : null);
@@ -919,6 +916,33 @@ sealed class MainForm : Form
         }
 
         _error = _audio.Play(current.Track);
+        if (_error == null && !current.Charged)
+        {
+            if (_credits < current.Cost)
+            {
+                _audio.Stop();
+                _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {current.Cost}";
+            }
+            else
+            {
+                try
+                {
+                    var newBalance = _credits - current.Cost;
+                    _database.RegisterConsumption(newBalance, current.Category, current.Cost,
+                        _settings.PricePerCredit, _settings.BarOwnerPercent,
+                        $"{current.Album.Artist} · {current.Album.Title} · {current.Track.Title}");
+                    _credits = newBalance;
+                    _settings = _settings with { Credits = _credits };
+                    current.Charged = true;
+                }
+                catch (Exception ex)
+                {
+                    _audio.Stop();
+                    _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
+                }
+            }
+        }
+
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
         PublishNow();
