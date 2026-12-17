@@ -66,23 +66,51 @@ sealed class VirtualSearchControl : NeonControl
         if (!Visible) return false;
         if (key == Keys.Up)
         {
-            if (_resultsFocused) _resultsFocused = false;
-            else _keyIndex = Math.Max(0, _keyIndex - 10);
+            if (_resultsFocused)
+            {
+                _resultsFocused = false;
+                // Al regresar desde resultados, enfocar la fila inferior
+                // conservando la columna seleccionada.
+                _keyIndex = 30 + (_keyIndex % 10);
+            }
+            else
+            {
+                _keyIndex = Math.Max(0, _keyIndex - 10);
+            }
         }
         else if (key == Keys.Down)
         {
-            if (!_resultsFocused) _resultsFocused = true;
-            else _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
+            if (_resultsFocused)
+            {
+                _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
+            }
+            else if (_keyIndex / 10 < KeyRows.Length - 1)
+            {
+                _keyIndex = Math.Min(_keys.Count - 1, _keyIndex + 10);
+            }
+            else if (_results.Count > 0)
+            {
+                _resultsFocused = true;
+                _resultIndex = Math.Clamp(_resultIndex, 0, _results.Count - 1);
+            }
         }
         else if (key == Keys.Left)
         {
             if (_resultsFocused) _resultIndex = Math.Max(0, _resultIndex - 1);
-            else _keyIndex = Math.Max(0, _keyIndex - 1);
+            else
+            {
+                var rowStart = (_keyIndex / 10) * 10;
+                _keyIndex = Math.Max(rowStart, _keyIndex - 1);
+            }
         }
         else if (key == Keys.Right)
         {
             if (_resultsFocused) _resultIndex = Math.Min(Math.Max(0, _results.Count - 1), _resultIndex + 1);
-            else _keyIndex = Math.Min(Math.Max(0, _keys.Count - 1), _keyIndex + 1);
+            else
+            {
+                var rowEnd = Math.Min(_keys.Count - 1, (_keyIndex / 10) * 10 + 9);
+                _keyIndex = Math.Min(rowEnd, _keyIndex + 1);
+            }
         }
         Invalidate();
         return true;
