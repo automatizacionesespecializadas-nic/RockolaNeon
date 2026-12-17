@@ -14,6 +14,7 @@ sealed class AlbumMatrixControl : NeonControl
     }
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
+    public int Credits { get; set; }
     public bool ZoneActive { get; set; } = true;
     public float Phase { get; set; }
     public int HoverIndex { get; private set; } = -1;
@@ -158,8 +159,12 @@ sealed class AlbumMatrixControl : NeonControl
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
         DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
             new RectangleF(14, 10, Width - 28, 48));
-        DrawNeonLabel(graphics, VenueName, 25f, Palette.Magenta,
-            new RectangleF(12, Height - 100, Width - 24, 40));
+        var venueBounds = new RectangleF(12, Height - 100, Width * 0.62f, 40);
+        DrawNeonLabel(graphics, VenueName, 25f, Palette.Magenta, venueBounds);
+        var creditBounds = new RectangleF(Width * 0.64f, Height - 100, Width * 0.33f, 40);
+        Palette.FillRound(graphics, creditBounds, 10, Palette.Card);
+        using (var creditBrush = new SolidBrush(Palette.Green))
+            graphics.DrawString($"CRÉDITOS: {Credits:N0}", Palette.SmallBold, creditBrush, creditBounds, Palette.Center);
 
         if (_albums.Length == 0)
         {
