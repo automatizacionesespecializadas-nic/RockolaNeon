@@ -12,7 +12,6 @@ sealed class VirtualSearchControl : NeonControl
     int _keyIndex;
     int _resultIndex;
     bool _resultsFocused;
-    RectangleF _closeRect;
     RectangleF _queryRect;
     RectangleF[] _resultRects = [];
     int _firstVisibleResult;
@@ -195,11 +194,6 @@ sealed class VirtualSearchControl : NeonControl
     public bool HandleMouse(Point point)
     {
         if (!Visible) return false;
-        if (_closeRect.Contains(point))
-        {
-            CloseRequested?.Invoke();
-            return true;
-        }
         if (_clearRect.Contains(point)) { _keyIndex = _keys.Count + 1; Clear(); Invalidate(); return true; }
         if (_backspaceRect.Contains(point)) { _keyIndex = _keys.Count; Backspace(); Invalidate(); return true; }
         if (_spaceRect.Contains(point)) { _keyIndex = _keys.Count + 2; Append(" "); Invalidate(); return true; }
@@ -321,17 +315,16 @@ sealed class VirtualSearchControl : NeonControl
         g.Clear(Color.FromArgb(210, 4, 6, 14));
         var panel = new RectangleF(2, 2, Width - 5, Height - 5);
         Palette.FillRound(g, panel, 24, Color.FromArgb(250, 8, 12, 25));
-        Palette.GlowRound(g, panel, 24, Palette.Cycle(Phase), 0.9f, true);
+        // El marco usa el mismo ciclo cromático animado de los paneles principales.
+        Palette.GlowRound(g, panel, 24, Palette.Cycle(Phase), 1f, true);
         var pad = Math.Max(18, Width * 0.025f);
         var headerH = Math.Max(48, Height * 0.09f);
         using var white = new SolidBrush(Palette.Ink);
         using var muted = new SolidBrush(Palette.Muted);
         using var cyan = new SolidBrush(Palette.Cyan);
         using var magenta = new SolidBrush(Palette.Magenta);
-        g.DrawString("BUSCADOR GLOBAL NEON", Palette.Title, cyan, new RectangleF(pad, 12, Width - pad * 2 - 70, headerH - 8));
-        _closeRect = new RectangleF(Width - pad - 48, 12, 46, 42);
-        Palette.FillRound(g, _closeRect, 12, Color.FromArgb(50, Palette.Magenta));
-        g.DrawString("×", Palette.NowTitle, magenta, _closeRect, Palette.Center);
+        g.DrawString("BUSCADOR GLOBAL NEON", Palette.Title, cyan,
+            new RectangleF(pad, 12, Width - pad * 2, headerH - 8), Palette.Center);
 
         var queryY = headerH + 8;
         _queryRect = new RectangleF(pad, queryY, Width - pad * 2, 44);
