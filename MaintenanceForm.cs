@@ -1,3 +1,4 @@
+using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
 
@@ -106,6 +107,8 @@ sealed class MaintenanceForm : Form
 
     void ProcessMusicFolder()
     {
+        ImportedLibrary?.DisposeCovers();
+        ImportedLibrary = null;
         try
         {
             var result = MusicLibrary.ScanFolder(_musicFolder.Text);
