@@ -97,7 +97,7 @@ sealed class MaintenanceForm : Form
             Bounds = new Rectangle(48, 900, 724, 24) });
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
-            Bounds = new Rectangle(48, 928, 724, 24) });
+            Bounds = new Rectangle(48, 924, 724, 20) });
         var save = MakeButton("GUARDAR", Palette.Green, 470, 950, 150, 42);
         save.Click += (_, _) => SaveAndClose(); Controls.Add(save);
         var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 950, 142, 42);
