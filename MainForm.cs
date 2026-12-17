@@ -63,7 +63,6 @@ sealed class MainForm : Form, IMessageFilter
     int _headerH = 88;
     float _phase;
     bool _overlay;
-    DateTime _overlaySeen;
     string? _error;
     Rectangle _modeRect;
     Rectangle _exitRect;
@@ -304,7 +303,6 @@ sealed class MainForm : Form, IMessageFilter
         _lastTrackNavigation = DateTime.UtcNow;
         SetZone(FocusZone.Tracks);
         MoveTrack(key == Keys.Up ? -1 : 1);
-        TouchOverlay();
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
