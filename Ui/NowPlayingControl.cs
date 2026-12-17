@@ -24,7 +24,13 @@ sealed class NowPlayingControl : NeonControl
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, accent, 0.45f + 0.55f * state.Glow, true);
 
         if (!state.Active)
+        {
+            using var idleCreditsBrush = new SolidBrush(Palette.Magenta);
+            var idleCredits = $"CRÉDITOS DISPONIBLES: {state.Credits:N0} (+)";
+            graphics.DrawString(idleCredits, Palette.BodyBold, idleCreditsBrush,
+                new RectangleF(18, 0, Width - 36, Height), Palette.Center);
             return;
+        }
 
         var coverSize = Math.Min(Height - 28, 132);
         var cover = new RectangleF(16, (Height - coverSize) / 2f, coverSize, coverSize);
@@ -60,7 +66,7 @@ sealed class NowPlayingControl : NeonControl
         var queue = state.QueueLeft > 0 ? $"{state.QueueLeft} EN COLA" : state.Active ? "EN CURSO" : "COLA VACÍA";
         graphics.DrawString(queue, Palette.SmallBold, muted, new RectangleF(textX + textW * 0.48f, cover.Y - 2, textW * 0.27f, 18), Palette.Ellipsis);
         using var creditsBrush = new SolidBrush(Palette.Magenta);
-        graphics.DrawString($"CRÉDITOS {state.Credits} (+)", Palette.SmallBold, creditsBrush, new RectangleF(textX + textW * 0.75f, cover.Y - 2, textW * 0.25f, 18), Palette.Ellipsis);
+        graphics.DrawString($"DISPONIBLES {state.Credits:N0} (+)", Palette.SmallBold, creditsBrush, new RectangleF(textX + textW * 0.70f, cover.Y - 2, textW * 0.30f, 18), Palette.Ellipsis);
 
         graphics.DrawString(state.Title, Palette.NowTitle, titleBrush, new RectangleF(textX, cover.Y + 18, textW, 32), Palette.Ellipsis);
         var detail = string.IsNullOrEmpty(state.Album) ? state.Artist : $"{state.Artist}   ·   {state.Album}";
