@@ -8,9 +8,11 @@ static class MusicLibrary
     static readonly string[] VideoExtensions = [".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm", ".mpeg", ".mpg", ".ts", ".3gp", ".ogv", ".flv", ".vob", ".m2ts"];
     static readonly string[] CoverNames = ["folder.jpg", "folder.jpeg", "folder.png", "cover.jpg", "cover.jpeg", "cover.png", "front.jpg", "album.jpg", "artwork.jpg"];
 
-    public static LibraryLoad Load()
+    public static LibraryLoad Load(string? preferredFolder = null)
     {
-        var folder = ResolveFolder();
+        var folder = !string.IsNullOrWhiteSpace(preferredFolder) && Directory.Exists(preferredFolder)
+            ? Path.GetFullPath(preferredFolder)
+            : ResolveFolder();
         var skipped = 0;
         List<Album> albums;
         try
@@ -57,23 +59,27 @@ static class MusicLibrary
         return created;
     }
 
+    public static LibraryLoad ScanFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            throw new DirectoryNotFoundException("La carpeta seleccionada no existe o no está disponible.");
+        var root = Path.GetFullPath(folder);
+        var skipped = 0;
+        var albums = Scan(root, ref skipped);
+        if (albums.Count == 0 || albums.Sum(album => album.Tracks.Count) == 0)
+            throw new InvalidOperationException("No se encontraron archivos de audio o video compatibles. El catálogo actual se conserva.");
+        return new LibraryLoad { Albums = albums, Folder = root, IsDemo = false, Skipped = skipped };
+    }
+
     static List<Album> Scan(string root, ref int skipped)
     {
         if (!Directory.Exists(root))
-            return [];
-
+            throw new DirectoryNotFoundException("La carpeta musical no está disponible.");
         var groups = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string> files;
-        try
-        {
-            files = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories);
-        }
-        catch
-        {
-            return [];
-        }
-
-        foreach (var path in files.OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase))
+        var files = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in files)
         {
             var ext = Path.GetExtension(path);
             if (!AudioExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase) &&
@@ -82,7 +88,9 @@ static class MusicLibrary
 
             try
             {
-                AddFile(root, path, groups);
+                var normalizedPath = Path.GetFullPath(path);
+                if (!seenPaths.Add(normalizedPath)) { skipped++; continue; }
+                AddFile(root, normalizedPath, groups);
             }
             catch
             {
