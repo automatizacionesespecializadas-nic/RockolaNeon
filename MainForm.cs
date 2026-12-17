@@ -554,8 +554,7 @@ sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        // Solo la navegación manual de pistas con ↑/↓ pausa temporalmente la rotación.
-        // Al dejar de navegar, vuelve a girar usando el intervalo configurado.
+        // La rotación solo vuelve cuando no hay interacción reciente y vence el intervalo configurado.
         var now = DateTime.UtcNow;
         var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
         // Cualquier interacción reciente (flechas, buscador, toque o clic) suspende la
