@@ -394,16 +394,6 @@ sealed class MainForm : Form, IMessageFilter
         DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
             new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
 
-        // Créditos anclados al extremo derecho del encabezado; no dependen del logo ni del bar.
-        var creditsBounds = new RectangleF(Math.Max(28f, ClientSize.Width - 292f), 64, 264, 30);
-        Palette.FillRound(graphics, creditsBounds, 8, Palette.Card);
-        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
-            Palette.SmallBold, Palette.Green, creditsBounds);
-
-        // El nombre del bar se centra respecto a toda la pantalla, no al panel de álbumes.
-        var venueBounds = new RectangleF(300, 64, Math.Max(200, ClientSize.Width - 600), 30);
-        DrawNeonText(graphics, _settings.VenueName, Palette.SmallBold, Palette.Magenta, venueBounds);
-
         var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
         var countersRight = _modeRect.Left - 22f;
         var countersWidth = Math.Max(0f, countersRight - countersLeft);
@@ -432,6 +422,19 @@ sealed class MainForm : Form, IMessageFilter
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
 
+        // Identidad del local y saldo quedan en una franja fija debajo del panel de álbumes.
+        var gap = Math.Max(14, ClientSize.Width / 100);
+        var panels = ClientSize.Width - gap * 3;
+        var albumPanelWidth = (int)Math.Round(panels * 0.60);
+        var footerY = ClientSize.Height - gap - 40;
+        var venueFooter = new RectangleF(gap, footerY, albumPanelWidth * 0.58f, 32);
+        var creditsFooter = new RectangleF(gap + albumPanelWidth * 0.60f, footerY,
+            albumPanelWidth * 0.40f, 32);
+        DrawNeonText(graphics, _settings.VenueName, Palette.SmallBold, Palette.Magenta, venueFooter);
+        Palette.FillRound(graphics, creditsFooter, 8, Palette.Card);
+        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
+            Palette.SmallBold, Palette.Green, creditsFooter);
+
     }
 
     void LayoutChrome()
@@ -448,10 +451,13 @@ sealed class MainForm : Form, IMessageFilter
         var rightX = gap + leftW + gap;
         var nowH = Math.Clamp((int)(ClientSize.Height * 0.20), 136, 210);
         var bottom = ClientSize.Height - gap;
+        const int albumFooterHeight = 48;
 
-        _matrix.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        // Reservar una franja inferior para el nombre del bar y los créditos.
+        var albumBottom = bottom - albumFooterHeight;
+        _matrix.Bounds = new Rectangle(gap, top, leftW, albumBottom - top);
         _matrix.Visible = !_carouselSkin;
-        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, albumBottom - top);
         _albumCarousel.Visible = _carouselSkin;
         _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
