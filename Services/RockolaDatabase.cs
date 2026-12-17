@@ -11,7 +11,27 @@ sealed record RockolaSettings(
     int VipAudioCreditCost,
     int VipVideoCreditCost,
     int Credits,
-    string MusicFolderPath);
+    string MusicFolderPath,
+    decimal PricePerCredit,
+    decimal BarOwnerPercent,
+    int IdleRandomMinutes);
+
+sealed record ConsumptionReport(int Tracks, int Credits, decimal Equivalent);
+
+sealed record FinanceReport(
+    int TopUpCredits,
+    decimal MoneyCollected,
+    decimal BarShare,
+    decimal RockolaShare,
+    ConsumptionReport NormalAudio,
+    ConsumptionReport NormalVideo,
+    ConsumptionReport VipAudio,
+    ConsumptionReport VipVideo,
+    int ConsumedCredits,
+    decimal ConsumedEquivalent,
+    int RandomPlays,
+    int BalanceAtStart,
+    int BalanceAtEnd);
 
 sealed class RockolaDatabase
 {
@@ -73,6 +93,22 @@ sealed class RockolaDatabase
                 FilePath TEXT,
                 IsVideo INTEGER NOT NULL DEFAULT 0
             );
+
+            CREATE TABLE IF NOT EXISTS LedgerEvents (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                OccurredAtUtc TEXT NOT NULL,
+                EventType TEXT NOT NULL,
+                Category TEXT NOT NULL,
+                CreditsDelta INTEGER NOT NULL DEFAULT 0,
+                MoneyAmount REAL NOT NULL DEFAULT 0,
+                BarAmount REAL NOT NULL DEFAULT 0,
+                RockolaAmount REAL NOT NULL DEFAULT 0,
+                UnitPrice REAL NOT NULL DEFAULT 0,
+                BarPercent REAL NOT NULL DEFAULT 0,
+                Description TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS IX_LedgerEvents_OccurredAtUtc
+                ON LedgerEvents(OccurredAtUtc);
             """;
         command.ExecuteNonQuery();
 
@@ -84,6 +120,19 @@ sealed class RockolaDatabase
         SetDefault(connection, "VipVideoCreditCost", "3");
         SetDefault(connection, "Credits", "0");
         SetDefault(connection, "MusicFolderPath", "");
+        SetDefault(connection, "PricePerCredit", "5.00");
+        SetDefault(connection, "BarOwnerPercent", "50");
+        SetDefault(connection, "IdleRandomMinutes", "5");
+
+        if (ReadSetting(connection, "LedgerInitialized", "0") != "1")
+        {
+            using var transaction = connection.BeginTransaction();
+            var openingCredits = ReadInt(connection, "Credits", 0);
+            InsertLedgerEvent(connection, transaction, "OpeningBalance", "Opening",
+                openingCredits, 0m, 0m, 0m, 0m, 0m, "Saldo existente al activar el registro contable");
+            WriteSetting(connection, "LedgerInitialized", "1", transaction);
+            transaction.Commit();
+        }
     }
 
     static void SetDefault(SqliteConnection connection, string key, string value)
@@ -127,13 +176,23 @@ sealed class RockolaDatabase
             ReadInt(connection, "VipAudioCreditCost", 2),
             ReadInt(connection, "VipVideoCreditCost", 3),
             ReadInt(connection, "Credits", 0),
-            ReadSetting(connection, "MusicFolderPath", ""));
+            ReadSetting(connection, "MusicFolderPath", ""),
+            ReadDecimal(connection, "PricePerCredit", 5m),
+            ReadDecimal(connection, "BarOwnerPercent", 50m),
+            Math.Clamp(ReadInt(connection, "IdleRandomMinutes", 5), 1, 180));
     }
 
     int ReadInt(SqliteConnection connection, string key, int fallback)
     {
         var raw = ReadSetting(connection, key, fallback.ToString());
         return int.TryParse(raw, out var value) ? Math.Max(0, value) : fallback;
+    }
+
+    decimal ReadDecimal(SqliteConnection connection, string key, decimal fallback)
+    {
+        var raw = ReadSetting(connection, key, fallback.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
     }
 
     public void SaveSettings(RockolaSettings settings)
@@ -148,7 +207,167 @@ sealed class RockolaDatabase
         WriteSetting(connection, "VipVideoCreditCost", Math.Max(1, settings.VipVideoCreditCost).ToString(), transaction);
         WriteSetting(connection, "Credits", Math.Max(0, settings.Credits).ToString(), transaction);
         WriteSetting(connection, "MusicFolderPath", settings.MusicFolderPath?.Trim() ?? "", transaction);
+        WriteSetting(connection, "PricePerCredit", Math.Max(0.01m, settings.PricePerCredit).ToString(System.Globalization.CultureInfo.InvariantCulture), transaction);
+        WriteSetting(connection, "BarOwnerPercent", Math.Clamp(settings.BarOwnerPercent, 0m, 100m).ToString(System.Globalization.CultureInfo.InvariantCulture), transaction);
+        WriteSetting(connection, "IdleRandomMinutes", Math.Clamp(settings.IdleRandomMinutes, 1, 180).ToString(), transaction);
         transaction.Commit();
+    }
+
+    public void RegisterCreditTopUp(int newBalance, decimal unitPrice, decimal barPercent)
+    {
+        var amount = decimal.Round(unitPrice, 2, MidpointRounding.AwayFromZero);
+        var bar = decimal.Round(amount * barPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        WriteSetting(connection, "Credits", Math.Max(0, newBalance).ToString(), transaction);
+        InsertLedgerEvent(connection, transaction, "CreditTopUp", "TopUp", 1,
+            amount, bar, amount - bar, unitPrice, barPercent, "Crédito recibido por impulso +");
+        transaction.Commit();
+    }
+
+    public void RegisterConsumption(int newBalance, string category, int credits,
+        decimal unitPrice, decimal barPercent, string description)
+    {
+        var amount = decimal.Round(unitPrice * credits, 2, MidpointRounding.AwayFromZero);
+        var bar = decimal.Round(amount * barPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        WriteSetting(connection, "Credits", Math.Max(0, newBalance).ToString(), transaction);
+        InsertLedgerEvent(connection, transaction, "Consumption", category, -credits,
+            amount, bar, amount - bar, unitPrice, barPercent, description);
+        transaction.Commit();
+    }
+
+    public void RecordRandomPlayback(bool isVideo, string description)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        InsertLedgerEvent(connection, transaction, "RandomPlayback",
+            isVideo ? "Video" : "Audio", 0, 0m, 0m, 0m, 0m, 0m, description);
+        transaction.Commit();
+    }
+
+    static void InsertLedgerEvent(SqliteConnection connection, SqliteTransaction transaction,
+        string eventType, string category, int creditsDelta, decimal money,
+        decimal barAmount, decimal rockolaAmount, decimal unitPrice, decimal barPercent,
+        string description)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO LedgerEvents
+                (OccurredAtUtc, EventType, Category, CreditsDelta, MoneyAmount,
+                 BarAmount, RockolaAmount, UnitPrice, BarPercent, Description)
+            VALUES ($date, $type, $category, $credits, $money, $bar, $rockola,
+                    $price, $percent, $description);
+            """;
+        command.Parameters.AddWithValue("$date", DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$type", eventType);
+        command.Parameters.AddWithValue("$category", category);
+        command.Parameters.AddWithValue("$credits", creditsDelta);
+        command.Parameters.AddWithValue("$money", (double)money);
+        command.Parameters.AddWithValue("$bar", (double)barAmount);
+        command.Parameters.AddWithValue("$rockola", (double)rockolaAmount);
+        command.Parameters.AddWithValue("$price", (double)unitPrice);
+        command.Parameters.AddWithValue("$percent", (double)barPercent);
+        command.Parameters.AddWithValue("$description", description ?? "");
+        command.ExecuteNonQuery();
+    }
+
+    public FinanceReport GetFinanceReport(DateTime fromLocal, DateTime toLocal)
+    {
+        if (toLocal.Date < fromLocal.Date)
+            throw new ArgumentException("La fecha final no puede ser anterior a la fecha inicial.");
+
+        var startUtc = DateTime.SpecifyKind(fromLocal.Date, DateTimeKind.Local).ToUniversalTime()
+            .ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var endUtc = DateTime.SpecifyKind(toLocal.Date.AddDays(1), DateTimeKind.Local).ToUniversalTime()
+            .ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+        var topUpCredits = 0;
+        var money = 0m;
+        var barShare = 0m;
+        var rockolaShare = 0m;
+        var randomPlays = 0;
+        var consumedCredits = 0;
+        var consumedEquivalent = 0m;
+        var categories = new Dictionary<string, (int Tracks, int Credits, decimal Equivalent)>
+        {
+            ["NormalAudio"] = (0, 0, 0m),
+            ["NormalVideo"] = (0, 0, 0m),
+            ["VipAudio"] = (0, 0, 0m),
+            ["VipVideo"] = (0, 0, 0m)
+        };
+
+        using var connection = Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT EventType, Category, CreditsDelta, MoneyAmount, BarAmount, RockolaAmount
+                FROM LedgerEvents
+                WHERE OccurredAtUtc >= $start AND OccurredAtUtc < $end;
+                """;
+            command.Parameters.AddWithValue("$start", startUtc);
+            command.Parameters.AddWithValue("$end", endUtc);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var eventType = reader.GetString(0);
+                var category = reader.GetString(1);
+                var delta = reader.GetInt32(2);
+                var amount = Convert.ToDecimal(reader.GetDouble(3));
+                var bar = Convert.ToDecimal(reader.GetDouble(4));
+                var rockola = Convert.ToDecimal(reader.GetDouble(5));
+
+                if (eventType == "CreditTopUp")
+                {
+                    topUpCredits += delta;
+                    money += amount;
+                    barShare += bar;
+                    rockolaShare += rockola;
+                }
+                else if (eventType == "Consumption" && categories.ContainsKey(category))
+                {
+                    var entry = categories[category];
+                    categories[category] = (entry.Tracks + 1, entry.Credits - delta, entry.Equivalent + amount);
+                    consumedCredits -= delta;
+                    consumedEquivalent += amount;
+                }
+                else if (eventType == "RandomPlayback")
+                {
+                    randomPlays++;
+                }
+            }
+        }
+
+        int BalanceBefore(string boundary)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COALESCE(SUM(CreditsDelta), 0) FROM LedgerEvents WHERE OccurredAtUtc < $boundary;";
+            command.Parameters.AddWithValue("$boundary", boundary);
+            return Convert.ToInt32(command.ExecuteScalar() ?? 0);
+        }
+
+        int BalanceThrough(string boundary)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COALESCE(SUM(CreditsDelta), 0) FROM LedgerEvents WHERE OccurredAtUtc < $boundary;";
+            command.Parameters.AddWithValue("$boundary", boundary);
+            return Convert.ToInt32(command.ExecuteScalar() ?? 0);
+        }
+
+        ConsumptionReport GetCategory(string key)
+        {
+            var item = categories[key];
+            return new ConsumptionReport(item.Tracks, item.Credits, item.Equivalent);
+        }
+
+        return new FinanceReport(
+            topUpCredits, money, barShare, rockolaShare,
+            GetCategory("NormalAudio"), GetCategory("NormalVideo"),
+            GetCategory("VipAudio"), GetCategory("VipVideo"),
+            consumedCredits, consumedEquivalent, randomPlays,
+            BalanceBefore(startUtc), BalanceThrough(endUtc));
     }
 
     public void SaveCredits(int credits)
