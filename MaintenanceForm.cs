@@ -39,21 +39,21 @@ sealed class MaintenanceForm : Form
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
-        ClientSize = new Size(820, 1035);
-        BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
+        ClientSize = new Size(1120, 820);
+        BackColor = Color.Black; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
-        _tabs.Bounds = new Rectangle(24, 72, 772, 858);
+        _tabs.Bounds = new Rectangle(24, 76, 1072, 660);
         _tabs.Font = Palette.BodyBold;
-        _tabs.BackColor = Palette.Bg;
+        _tabs.BackColor = Color.Black;
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
-        Controls.Add(_tabs);
+        Controls.Add(_tabs);\n        _configurationTab.BackColor = Color.Black;\n        _dashboardTab.BackColor = Color.Black;
         _activeTab = _configurationTab;
 
         Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
             ForeColor = Palette.Cyan, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
-            Bounds = new Rectangle(30, 16, 760, 48) });
+            Bounds = new Rectangle(30, 14, 1060, 52) });
         AddLabel("Nombre de la empresa / operador", 48, 78);
         ConfigureText(_company, settings.CompanyName, 48, 104, 724);
         AddLabel("Nombre del establecimiento", 48, 150);
@@ -110,23 +110,23 @@ sealed class MaintenanceForm : Form
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
-            Bounds = new Rectangle(48, 946, 724, 24) });
+            Bounds = new Rectangle(48, 748, 520, 24) });
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
-            Bounds = new Rectangle(48, 970, 724, 20) });
-        var save = MakeButton("GUARDAR", Palette.Green, 470, 986, 150, 42);
+            Bounds = new Rectangle(48, 772, 700, 20) });
+        var save = MakeButton("GUARDAR", Palette.Green, 790, 754, 140, 44);
         save.Click += (_, _) => SaveAndClose(); Controls.Add(save);
-        var cancel = MakeButton("CANCELAR", Palette.Magenta, 630, 986, 142, 42);
+        var cancel = MakeButton("CANCELAR", Palette.Magenta, 944, 754, 152, 44);
         cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel);
         AcceptButton = save; CancelButton = cancel;
     }
 
-    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text,
+    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Color.Black,
         ForeColor = Palette.Muted, Font = Palette.SmallBold, AutoSize = true, Location = new Point(x, y) });
 
     void ConfigureText(TextBox box, string value, int x, int y, int width)
     {
-        box.Text = value; box.Font = Palette.Body; box.BackColor = Palette.Panel;
+        box.Text = value; box.Font = Palette.Body; box.BackColor = Color.FromArgb(10, 10, 14);
         box.ForeColor = Palette.Ink; box.BorderStyle = BorderStyle.FixedSingle;
         box.Bounds = new Rectangle(x, y, width, 38); _activeTab.Controls.Add(box);
     }
@@ -134,7 +134,7 @@ sealed class MaintenanceForm : Form
     void ConfigureNumber(NumericUpDown control, int value, int x, int y)
     {
         control.Minimum = 1; control.Maximum = 100; control.Value = Math.Clamp(value, 1, 100);
-        control.Font = Palette.Body; control.BackColor = Palette.Panel; control.ForeColor = Palette.Cyan;
+        control.Font = Palette.Body; control.BackColor = Color.FromArgb(10, 10, 14); control.ForeColor = Palette.Cyan;
         control.Bounds = new Rectangle(x, y, 250, 38); _activeTab.Controls.Add(control);
     }
 
@@ -151,33 +151,37 @@ sealed class MaintenanceForm : Form
     {
         picker.Format = DateTimePickerFormat.Short;
         picker.Value = value;
-        picker.Font = Palette.Body; picker.CalendarMonthBackground = Palette.Panel;
+        picker.Font = Palette.Body; picker.CalendarMonthBackground = Color.Black;
         picker.CalendarForeColor = Palette.Ink;
         picker.Bounds = new Rectangle(x, y, 220, 36); _activeTab.Controls.Add(picker);
     }
 
     void BuildReportDashboard()
     {
-        _reportPanel.Bounds = new Rectangle(48, 116, 724, 132);
-        _reportPanel.BackColor = Palette.Bg;
+        _reportPanel.Bounds = new Rectangle(32, 126, 1024, 470);
+        _reportPanel.BackColor = Color.Black;
         _reportPanel.Controls.Clear();
         _activeTab.Controls.Add(_reportPanel);
+
         AddReportCard("INGRESOS DEL PERÍODO", "Consulta un período para ver los resultados",
-            Palette.Cyan, 0, 0, 352, 44, "income");
-        AddReportCard("DISTRIBUCIÓN", "Bar: —   ·   Rockola Neon: —",
-            Palette.Magenta, 372, 0, 352, 44, "split");
+            Palette.Cyan, 0, 0, 500, 112, "income");
+        AddReportCard("DISTRIBUCIÓN DE INGRESOS", "Bar: —   ·   Rockola Neon: —",
+            Palette.Magenta, 524, 0, 500, 112, "split");
+
         AddReportCard("NORMAL · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 0, 50, 352, 30, "normalAudio");
+            Palette.Cyan, 0, 132, 500, 104, "normalAudio");
         AddReportCard("NORMAL · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 372, 50, 352, 30, "normalVideo");
+            Palette.Cyan, 524, 132, 500, 104, "normalVideo");
         AddReportCard("VIP · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 0, 86, 352, 30, "vipAudio");
+            Palette.Purple, 0, 256, 500, 104, "vipAudio");
         AddReportCard("VIP · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 372, 86, 352, 30, "vipVideo");
+            Palette.Purple, 524, 256, 500, 104, "vipVideo");
+
         var footer = new Label { Name = "reportFooter",
             Text = "Créditos cargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —   ·   Saldo: —",
-            ForeColor = Palette.Muted, Font = Palette.Small, AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(4, 118, 716, 14) };
+            BackColor = Color.Black, ForeColor = Palette.Muted, Font = Palette.Body,
+            AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
+            Bounds = new Rectangle(4, 382, 1016, 72) };
         _reportPanel.Controls.Add(footer);
     }
 
@@ -185,9 +189,9 @@ sealed class MaintenanceForm : Form
         int width, int height, string key)
     {
         var card = new Panel { Name = "card_" + key, Bounds = new Rectangle(x, y, width, height),
-            BackColor = Palette.Card, BorderStyle = BorderStyle.FixedSingle };
+            BackColor = Color.FromArgb(8, 8, 12), BorderStyle = BorderStyle.FixedSingle };
         var stripe = new Panel { BackColor = accent, Bounds = new Rectangle(0, 0, 4, height) };
-        var title = new Label { Text = heading, ForeColor = accent, Font = Palette.SmallBold,
+        var title = new Label { Text = heading, BackColor = Color.FromArgb(8, 8, 12), ForeColor = accent, Font = Palette.BodyBold,
             AutoSize = false, Bounds = new Rectangle(14, 3, width - 26, 14) };
         var value = new Label { Name = "value_" + key, Text = detail, ForeColor = Palette.Ink,
             Font = key is "income" or "split" ? Palette.BodyBold : Palette.Small,
