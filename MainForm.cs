@@ -70,7 +70,7 @@ sealed class MainForm : Form
         _settings = _database.LoadSettings();
         _credits = _settings.Credits;
         _library = MusicLibrary.Load();
-        _database.SyncCatalog(_library.Albums);
+        _database.SyncCatalog(_library.Albums.Where(album => !album.IsDemo).ToArray());
         _matrix.CompanyName = _settings.CompanyName;
         _matrix.VenueName = _settings.VenueName;
         _albumCarousel.CompanyName = _settings.CompanyName;
