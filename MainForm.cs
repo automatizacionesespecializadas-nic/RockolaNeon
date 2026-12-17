@@ -40,6 +40,7 @@ sealed class MainForm : Form
     QueueItem? _startingQueueItem;
     DateTime _lastUserActivity = DateTime.UtcNow;
     DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
+    DateTime _lastTrackNavigation = DateTime.MinValue;
     DateTime _lastIdleRandomAttempt = DateTime.MinValue;
     int _totalTracks;
     int _totalArtists;
@@ -256,6 +257,7 @@ sealed class MainForm : Form
                 return true;
             case Keys.Up:
             case Keys.Down:
+                _lastTrackNavigation = DateTime.UtcNow;
                 SetZone(FocusZone.Tracks);
                 MoveTrack(key == Keys.Up ? -1 : 1);
                 TouchOverlay();
@@ -418,19 +420,19 @@ sealed class MainForm : Form
 
     void ShuffleIdleAlbums()
     {
-        var busy = _isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
-            _queue.Count > 0 || _priorityQueue.Count > 0;
-
-        if (busy || _overlay || _visible.Count == 0)
+        // La rotación es independiente de la reproducción: la música y las colas
+        // no deben detener el cambio visual de álbumes.
+        if (_overlay || _visible.Count == 0)
         {
             RestoreIdleAlbumDisplay();
             return;
         }
 
-        // El intervalo se configura en Mantenimiento; el valor inicial es 3 segundos.
+        // Solo la navegación manual de pistas con ↑/↓ pausa temporalmente la rotación.
+        // Al dejar de navegar, vuelve a girar usando el intervalo configurado.
         var now = DateTime.UtcNow;
         var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
-        if ((now - _lastUserActivity).TotalSeconds < shuffleSeconds ||
+        if ((now - _lastTrackNavigation).TotalSeconds < shuffleSeconds ||
             (now - _lastIdleAlbumShuffle).TotalSeconds < shuffleSeconds)
             return;
 
@@ -727,8 +729,6 @@ sealed class MainForm : Form
     void RegisterUserActivity()
     {
         _lastUserActivity = DateTime.UtcNow;
-        // La siguiente selección manual vuelve a la navegación normal del catálogo.
-        _idleAlbumDisplayActive = false;
         if (!_isRandomPlayback)
             return;
 
@@ -1206,7 +1206,7 @@ sealed class MainForm : Form
             Status = _error ?? "",
             Phase = _phase,
             Glow = glow ?? (0.5f + 0.5f * MathF.Sin(_phase)),
-            Credits = _credits
+            Credits = AvailableCredits
         };
         _now.Invalidate();
     }
