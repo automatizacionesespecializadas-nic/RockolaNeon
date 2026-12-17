@@ -27,6 +27,7 @@ sealed class MainForm : Form
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
     int _credits;
+    readonly int _totalTracks;
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -57,6 +58,7 @@ sealed class MainForm : Form
         DoubleBuffered = true;
 
         _library = MusicLibrary.Load();
+        _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
         _audio.Finished += OnAudioFinished;
 
         _alphabetCarousel.Letters = Letters;
@@ -256,17 +258,23 @@ sealed class MainForm : Form
         using var ink = new SolidBrush(Palette.Ink);
         using var magenta = new SolidBrush(Palette.Magenta);
         using var muted = new SolidBrush(Palette.Muted);
+        using var cyan = new SolidBrush(Palette.Cyan);
         graphics.DrawString("ROCKOLA", Palette.Logo, ink, 28, 12);
         var word = graphics.MeasureString("ROCKOLA", Palette.Logo);
         graphics.DrawString("NEON", Palette.Logo, magenta, 24 + word.Width, 12);
 
-        var filter = Letters[_letterIndex] == '*' ? "TODO" : Letters[_letterIndex].ToString();
-        var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
-        var zone = _zone == FocusZone.Albums ? "FOCO ÁLBUMES" : "FOCO PISTAS";
-        var catalog = _library.IsDemo ? "CATÁLOGO DE MUESTRA  ·  carpeta Musica vacía" : _library.Folder;
-        var skin = _carouselSkin ? "CARRUSEL" : "CLÁSICO";
-        graphics.DrawString($"{catalog}    ·    {_library.Albums.Count} ÁLBUMES    ·    {zone}    ·    {skin} F2    ·    FILTRO {filter}", Palette.Small, muted, 30, _headerH - 28);
+        using var counterFont = Palette.FontOf("Bahnschrift", 21, FontStyle.Bold);
+        using var labelFont = Palette.FontOf("Segoe UI", 11, FontStyle.Bold);
+        var albumCount = _library.Albums.Count.ToString("N0");
+        var trackCount = _totalTracks.ToString("N0");
+        graphics.DrawString(albumCount, counterFont, cyan, 30, 55);
+        var albumCountWidth = graphics.MeasureString(albumCount, counterFont).Width;
+        graphics.DrawString("ÁLBUMES", labelFont, muted, 36 + albumCountWidth, 64);
+        graphics.DrawString(trackCount, counterFont, magenta, 245, 55);
+        var trackCountWidth = graphics.MeasureString(trackCount, counterFont).Width;
+        graphics.DrawString("CANCIONES", labelFont, muted, 251 + trackCountWidth, 64);
 
+        var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
     }
@@ -276,7 +284,7 @@ sealed class MainForm : Form
         if (ClientSize.Width < 320 || ClientSize.Height < 240)
             return;
 
-        _headerH = Math.Max(86, (int)(ClientSize.Height * 0.085));
+        _headerH = Math.Max(112, (int)(ClientSize.Height * 0.105));
         var gap = Math.Max(14, ClientSize.Width / 100);
         var top = _headerH + gap / 2;
         var panels = ClientSize.Width - gap * 3;
