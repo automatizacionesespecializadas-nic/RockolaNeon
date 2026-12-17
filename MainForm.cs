@@ -112,12 +112,6 @@ sealed class MainForm : Form, IMessageFilter
         _virtualSearch.SetCatalog(_library.Albums);
         _virtualSearch.Visible = false;
         _virtualSearch.CloseRequested += HideOverlay;
-        _virtualSearch.AlbumChosen += album =>
-        {
-            var index = _visible.FindIndex(item => item.Id == album.Id);
-            if (index >= 0) SelectAlbum(index, FocusZone.Albums);
-            HideOverlay();
-        };
         _virtualSearch.TrackChosen += (album, trackIndex) =>
         {
             var index = _visible.FindIndex(item => item.Id == album.Id);
@@ -317,7 +311,6 @@ sealed class MainForm : Form, IMessageFilter
                 case Keys.Enter: _virtualSearch.Activate(); return true;
                 case Keys.Escape: HideOverlay(); return true;
                 case Keys.Back: _virtualSearch.Backspace(); return true;
-                case Keys.Tab: _virtualSearch.NextTab(); return true;
                 case Keys.Space: _virtualSearch.Append(" "); return true;
                 case Keys.A: case Keys.B: case Keys.C: case Keys.D: case Keys.E: case Keys.F:
                 case Keys.G: case Keys.H: case Keys.I: case Keys.J: case Keys.K: case Keys.L:
