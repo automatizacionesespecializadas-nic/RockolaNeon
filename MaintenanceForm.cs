@@ -17,6 +17,7 @@ sealed class MaintenanceForm : Form
     readonly NumericUpDown _pricePerCredit = new();
     readonly NumericUpDown _barOwnerPercent = new();
     readonly NumericUpDown _idleRandomMinutes = new();
+    readonly NumericUpDown _idleAlbumShuffleSeconds = new();
     readonly DateTimePicker _reportFrom = new();
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
@@ -65,6 +66,12 @@ sealed class MaintenanceForm : Form
         _idleRandomMinutes.Font = Palette.Body; _idleRandomMinutes.BackColor = Palette.Panel;
         _idleRandomMinutes.ForeColor = Palette.Cyan;
         _idleRandomMinutes.Bounds = new Rectangle(48, 530, 250, 38); Controls.Add(_idleRandomMinutes);
+        AddLabel("CAMBIAR ÁLBUMES ALEATORIOS CADA (SEGUNDOS)", 430, 506);
+        _idleAlbumShuffleSeconds.Minimum = 1; _idleAlbumShuffleSeconds.Maximum = 60;
+        _idleAlbumShuffleSeconds.Value = Math.Clamp(settings.IdleAlbumShuffleSeconds, 1, 60);
+        _idleAlbumShuffleSeconds.Font = Palette.Body; _idleAlbumShuffleSeconds.BackColor = Palette.Panel;
+        _idleAlbumShuffleSeconds.ForeColor = Palette.Cyan;
+        _idleAlbumShuffleSeconds.Bounds = new Rectangle(430, 530, 250, 38); Controls.Add(_idleAlbumShuffleSeconds);
 
         AddLabel("CARPETA DE MÚSICA · AUDIO / VIDEO / KARAOKE", 48, 580);
         _musicFolder.ReadOnly = true;
@@ -269,7 +276,8 @@ sealed class MaintenanceForm : Form
             MusicFolderPath = _musicFolder.Text.Trim(),
             PricePerCredit = _pricePerCredit.Value,
             BarOwnerPercent = _barOwnerPercent.Value,
-            IdleRandomMinutes = (int)_idleRandomMinutes.Value };
+            IdleRandomMinutes = (int)_idleRandomMinutes.Value,
+            IdleAlbumShuffleSeconds = (int)_idleAlbumShuffleSeconds.Value };
         DialogResult = DialogResult.OK; Close();
     }
 
