@@ -22,6 +22,8 @@ sealed class VirtualSearchControl : NeonControl
     RectangleF _backspaceRect;
     RectangleF _spaceRect;
     RectangleF _enterRect;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Phase { get; set; }
     public event Action? CloseRequested;
     public event Action<Album>? AlbumChosen;
