@@ -236,16 +236,43 @@ sealed class RockolaDatabase
     }
 
     public void RegisterConsumption(int newBalance, string category, int credits,
-        decimal unitPrice, decimal barPercent, string description)
+        decimal unitPrice, decimal barPercent, string description) =>
+        RegisterConsumptionAndSavePlayback(newBalance, category, credits, unitPrice,
+            barPercent, description, LoadPlaybackSession() ?? "");
+
+    // El débito y la instantánea que marca la pista como cobrada quedan en una sola
+    // transacción: un apagón no puede provocar un segundo cobro al recuperar.
+    public void RegisterConsumptionAndSavePlayback(int newBalance, string category, int credits,
+        decimal unitPrice, decimal barPercent, string description, string playbackSession)
     {
         var amount = decimal.Round(unitPrice * credits, 2, MidpointRounding.AwayFromZero);
         var bar = decimal.Round(amount * barPercent / 100m, 2, MidpointRounding.AwayFromZero);
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         WriteSetting(connection, "Credits", Math.Max(0, newBalance).ToString(), transaction);
+        WriteSetting(connection, "PlaybackSession", playbackSession, transaction);
         InsertLedgerEvent(connection, transaction, "Consumption", category, -credits,
             amount, bar, amount - bar, unitPrice, barPercent, description);
         transaction.Commit();
+    }
+
+    public string? LoadPlaybackSession()
+    {
+        using var connection = Open();
+        var value = ReadSetting(connection, "PlaybackSession", "");
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    public void SavePlaybackSession(string session)
+    {
+        using var connection = Open();
+        WriteSetting(connection, "PlaybackSession", session);
+    }
+
+    public void ClearPlaybackSession()
+    {
+        using var connection = Open();
+        WriteSetting(connection, "PlaybackSession", "");
     }
 
     public void RecordRandomPlayback(bool isVideo, string description)
