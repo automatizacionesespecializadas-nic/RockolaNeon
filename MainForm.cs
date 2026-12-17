@@ -274,8 +274,8 @@ sealed class MainForm : Form
         var countersRight = _modeRect.Left - 22f;
         var countersWidth = Math.Max(0f, countersRight - countersLeft);
         var counterWidth = countersWidth / 3f;
-        var counterFont = Palette.FontOf("Bahnschrift", 22f, FontStyle.Bold);
-        var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
+        using var counterFont = Palette.FontOf("Bahnschrift", 22f, FontStyle.Bold);
+        using var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
         var counterValues = new[]
         {
             (_totalArtists.ToString("N0"), "ARTISTAS", Palette.Cyan),
