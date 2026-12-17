@@ -290,9 +290,9 @@ sealed class AlbumMatrixControl : NeonControl
 
     RectangleF CardRect(int slot)
     {
-        const float header = 88f;
-        const float footer = 82f;
-        var gap = Math.Max(12f, Width * 0.014f);
+        const float header = 82f;
+        const float footer = 62f;
+        var gap = Math.Max(8f, Width * 0.010f);
         var grid = new RectangleF(gap, header, Width - gap * 2, Height - footer - header);
         var cardW = (grid.Width - gap) / 2f;
         var cardH = (grid.Height - gap) / 2f;
