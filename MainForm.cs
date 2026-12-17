@@ -38,6 +38,7 @@ sealed class MainForm : Form
     QueueItem? _randomItem;
     DateTime _lastUserActivity = DateTime.UtcNow;
     DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
+    DateTime _lastIdleRandomAttempt = DateTime.MinValue;
     int _totalTracks;
     int _totalArtists;
 
@@ -416,10 +417,11 @@ sealed class MainForm : Form
             return;
         }
 
-        // Un segundo sin interacción activa el carrusel ambiental de álbumes.
+        // El intervalo se configura en Mantenimiento; el valor inicial es 3 segundos.
         var now = DateTime.UtcNow;
-        if ((now - _lastUserActivity).TotalSeconds < 1 ||
-            (now - _lastIdleAlbumShuffle).TotalSeconds < 1)
+        var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
+        if ((now - _lastUserActivity).TotalSeconds < shuffleSeconds ||
+            (now - _lastIdleAlbumShuffle).TotalSeconds < shuffleSeconds)
             return;
 
         _lastIdleAlbumShuffle = now;
@@ -968,8 +970,14 @@ sealed class MainForm : Form
         if (_isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
             _queue.Count > 0 || _priorityQueue.Count > 0)
             return;
-        if ((DateTime.UtcNow - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
+        var now = DateTime.UtcNow;
+        if ((now - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
             return;
+        // Evita recorrer el catálogo 30 veces por segundo si no hay archivos válidos,
+        // pero conserva el tiempo de inactividad para reintentar sin exigir otra espera completa.
+        if ((now - _lastIdleRandomAttempt).TotalSeconds < 10)
+            return;
+        _lastIdleRandomAttempt = now;
 
         var candidates = _library.Albums
             .Where(album => !album.IsDemo)
@@ -979,10 +987,7 @@ sealed class MainForm : Form
             .ToList();
 
         if (candidates.Count == 0)
-        {
-            _lastUserActivity = DateTime.UtcNow;
             return;
-        }
 
         var selected = candidates[Random.Shared.Next(candidates.Count)];
         if (selected.Track.IsVideo)
