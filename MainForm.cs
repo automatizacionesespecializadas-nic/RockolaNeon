@@ -268,9 +268,9 @@ sealed class MainForm : Form
                     _arrowHoldTimer.Start();
                     _lastTrackNavigation = DateTime.UtcNow;
 
-                    // La navegación lateral cambia el álbum y su foco al presionar,
-                    // no al soltar la tecla. En el selector alfabético conserva su función.
-                    if (!_overlay)
+                    // En carrusel, izquierda/derecha recorren álbumes.
+                    // En matriz, un toque corto cambia la letra; mantener abre/busca A-Z.
+                    if (!_overlay && _carouselSkin)
                     {
                         SetZone(FocusZone.Albums);
                         MoveAlbum(key == Keys.Left ? -1 : 1);
@@ -280,8 +280,16 @@ sealed class MainForm : Form
             case Keys.Up:
             case Keys.Down:
                 _lastTrackNavigation = DateTime.UtcNow;
-                SetZone(FocusZone.Tracks);
-                MoveTrack(key == Keys.Up ? -1 : 1);
+                if (_carouselSkin)
+                {
+                    SetZone(FocusZone.Tracks);
+                    MoveTrack(key == Keys.Up ? -1 : 1);
+                }
+                else
+                {
+                    SetZone(FocusZone.Albums);
+                    MoveAlbum(key == Keys.Up ? -1 : 1);
+                }
                 TouchOverlay();
                 return true;
             case Keys.Add:
@@ -300,22 +308,37 @@ sealed class MainForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    protected override bool ProcessKeyPreview(ref Message m)
+    {
+        // Recibe la liberación aunque el foco esté dentro de un control hijo.
+        if (m.Msg is 0x0101 or 0x0105)
+            ReleaseArrow((Keys)(int)m.WParam & Keys.KeyCode);
+        return base.ProcessKeyPreview(ref m);
+    }
+
     protected override void OnKeyUp(KeyEventArgs e)
     {
         _secretExitPressed.Remove(e.KeyCode);
         base.OnKeyUp(e);
-        if (e.KeyCode is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
+        ReleaseArrow(e.KeyCode);
+    }
+
+    void ReleaseArrow(Keys key)
+    {
+        if (key is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
             _lastTrackNavigation = DateTime.UtcNow;
 
-        if (e.KeyCode == _heldArrow)
-        {
-            _arrowHoldTimer.Stop();
-            if (!_longArrowTriggered && _overlay)
-                NudgeLetter(e.KeyCode == Keys.Left ? -1 : 1);
-            _heldArrow = Keys.None;
-            _longArrowTriggered = false;
-            e.Handled = true;
-        }
+        if (key != _heldArrow)
+            return;
+
+        _arrowHoldTimer.Stop();
+        // En matriz, ←/→ cambia la letra al soltar; en carrusel ya movió álbum.
+        if (!_longArrowTriggered && ( _overlay || !_carouselSkin) &&
+            key is Keys.Left or Keys.Right)
+            NudgeLetter(key == Keys.Left ? -1 : 1);
+
+        _heldArrow = Keys.None;
+        _longArrowTriggered = false;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -355,11 +378,15 @@ sealed class MainForm : Form
         DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
             new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
 
-        // Etiqueta de créditos independiente del nombre del bar y de los paneles de álbumes.
-        var creditsBounds = new RectangleF(logoX, 64, 250, 30);
+        // Créditos anclados al extremo derecho del encabezado; no dependen del logo ni del bar.
+        var creditsBounds = new RectangleF(Math.Max(28f, ClientSize.Width - 292f), 64, 264, 30);
         Palette.FillRound(graphics, creditsBounds, 8, Palette.Card);
         DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
             Palette.SmallBold, Palette.Green, creditsBounds);
+
+        // El nombre del bar se centra respecto a toda la pantalla, no al panel de álbumes.
+        var venueBounds = new RectangleF(300, 64, Math.Max(200, ClientSize.Width - 600), 30);
+        DrawNeonText(graphics, _settings.VenueName, Palette.SmallBold, Palette.Magenta, venueBounds);
 
         var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
         var countersRight = _modeRect.Left - 22f;
