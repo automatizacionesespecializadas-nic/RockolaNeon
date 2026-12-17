@@ -8,7 +8,7 @@ sealed class MainForm : Form
 {
     const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 
-    readonly LibraryLoad _library;
+    LibraryLoad _library;
     readonly RockolaDatabase _database;
     RockolaSettings _settings;
     readonly AudioEngine _audio = new();
@@ -34,8 +34,8 @@ sealed class MainForm : Form
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
     int _credits;
-    readonly int _totalTracks;
-    readonly int _totalArtists;
+    int _totalTracks;
+    int _totalArtists;
 
     BrowseMode _mode = BrowseMode.ByArtist;
     FocusZone _zone = FocusZone.Albums;
@@ -68,8 +68,9 @@ sealed class MainForm : Form
         _database = new RockolaDatabase();
         _settings = _database.LoadSettings();
         _credits = _settings.Credits;
-        _library = MusicLibrary.Load();
-        _database.SyncCatalog(_library.Albums.Where(album => !album.IsDemo).ToArray());
+        _library = MusicLibrary.Load(_settings.MusicFolderPath);
+        if (!_library.IsDemo && _library.Albums.Count > 0)
+            _database.SyncCatalog(_library.Albums);
         _matrix.CompanyName = _settings.CompanyName;
         _matrix.VenueName = _settings.VenueName;
         _albumCarousel.CompanyName = _settings.CompanyName;
@@ -122,7 +123,7 @@ sealed class MainForm : Form
         _secretExitTimer = new System.Windows.Forms.Timer { Interval = 3000 };
         _secretExitTimer.Tick += (_, _) => FlushSecretExitSequence();
 
-        _arrowHoldTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        _arrowHoldTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _arrowHoldTimer.Tick += (_, _) =>
         {
             _arrowHoldTimer.Stop();
@@ -365,12 +366,9 @@ sealed class MainForm : Form
         _albumCarousel.Phase = _phase;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
-        _matrix.Invalidate();
+        if (_carouselSkin) _albumCarousel.Invalidate(); else _matrix.Invalidate();
         _tracks.Invalidate();
-        if (_alphabetCarousel.Visible)
-            _alphabetCarousel.Invalidate();
-        if (_carouselSkin)
-            _albumCarousel.Invalidate();
+        if (_alphabetCarousel.Visible) _alphabetCarousel.Invalidate();
         PublishNow(glow);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
@@ -439,102 +437,65 @@ sealed class MainForm : Form
 
     bool HandleSecretSequenceKey(Keys key)
     {
-        if (_secretExitPending.Count > 0 && _secretExitPressed.Contains(key))
-            return true;
+        // Las flechas se procesan inmediatamente; la detección de atajos no bloquea navegación ni pulsación larga.
+        if (_secretExitPressed.Contains(key)) return false;
+        if (_secretExitPending.Count > 0 && (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds >= 3000)
+            FlushSecretExitSequence();
 
         var candidates = new[] { SecretExitSequence, MaintenanceSequence };
         var next = _secretExitPending.Count;
-        var matches = candidates.Any(sequence =>
-            sequence.Length > next &&
-            sequence.Take(next).SequenceEqual(_secretExitPending) &&
-            sequence[next] == key);
-
+        var matches = candidates.Any(sequence => sequence.Length > next &&
+            sequence.Take(next).SequenceEqual(_secretExitPending) && sequence[next] == key);
         if (!matches)
         {
-            if (_secretExitPending.Count > 0)
-                FlushSecretExitSequence();
-            if (key != Keys.Right)
-                return false;
-            _secretExitStarted = DateTime.UtcNow;
-            _secretExitTimer.Start();
-            _secretExitPending.Add(key);
-            _secretExitPressed.Add(key);
-            return true;
+            FlushSecretExitSequence();
+            if (key != Keys.Right) return false;
+            _secretExitStarted = DateTime.UtcNow; _secretExitTimer.Start();
+            _secretExitPending.Add(key); _secretExitPressed.Add(key);
+            return false;
         }
-
-        if (next == 0)
-        {
-            _secretExitStarted = DateTime.UtcNow;
-            _secretExitTimer.Start();
-        }
-        _secretExitPending.Add(key);
-        _secretExitPressed.Add(key);
-
-        var completed = candidates.FirstOrDefault(sequence =>
-            sequence.Length == _secretExitPending.Count && sequence.SequenceEqual(_secretExitPending));
-        if (completed != null)
-        {
-            var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
-            if (elapsed >= 3000)
-            {
-                _secretExitPending.RemoveAt(_secretExitPending.Count - 1);
-                FlushSecretExitSequence();
-                return false;
-            }
-
-            _secretExitTimer.Stop();
-            _secretExitPending.Clear();
-            _secretExitPressed.Clear();
-            if (completed.SequenceEqual(MaintenanceSequence))
-                OpenMaintenance();
-            else
-                Close();
-            return true;
-        }
+        if (next == 0) { _secretExitStarted = DateTime.UtcNow; _secretExitTimer.Start(); }
+        _secretExitPending.Add(key); _secretExitPressed.Add(key);
+        var completed = candidates.FirstOrDefault(sequence => sequence.Length == _secretExitPending.Count && sequence.SequenceEqual(_secretExitPending));
+        if (completed == null) return false;
+        var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
+        _secretExitTimer.Stop(); _secretExitPending.Clear(); _secretExitPressed.Clear();
+        if (elapsed >= 3000) return false;
+        if (completed.SequenceEqual(MaintenanceSequence)) OpenMaintenance(); else Close();
         return true;
     }
 
     void FlushSecretExitSequence()
     {
-        _secretExitTimer.Stop();
-        if (_secretExitPending.Count == 0)
-            return;
-
-        var pending = _secretExitPending.ToArray();
-        _secretExitPending.Clear();
-        _secretExitPressed.Clear();
-        foreach (var key in pending)
-        {
-            switch (key)
-            {
-                case Keys.Left:
-                case Keys.Right:
-                    if (_overlay) NudgeLetter(key == Keys.Left ? -1 : 1);
-                    else MoveAlbum(key == Keys.Left ? -1 : 1);
-                    break;
-                case Keys.Up:
-                case Keys.Down:
-                    SetZone(FocusZone.Tracks);
-                    MoveTrack(key == Keys.Up ? -1 : 1);
-                    TouchOverlay();
-                    break;
-            }
-        }
+        _secretExitTimer.Stop(); _secretExitPending.Clear(); _secretExitPressed.Clear();
     }
 
     void OpenMaintenance()
     {
         using var maintenance = new MaintenanceForm(_settings, _database.DatabasePath);
-        if (maintenance.ShowDialog(this) != DialogResult.OK)
-            return;
-
+        if (maintenance.ShowDialog(this) != DialogResult.OK) return;
+        var imported = maintenance.ImportedLibrary;
+        if (imported != null)
+        {
+            try { _database.SyncCatalog(imported.Albums); }
+            catch (Exception ex)
+            {
+                imported.DisposeCovers();
+                MessageBox.Show(this, $"No se pudo guardar el nuevo catálogo. El anterior se conserva.\\n{ex.Message}",
+                    "Error al guardar catálogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            _library.DisposeCovers(); _library = imported;
+            _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
+            _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
+                .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
+            _letterIndex = 0;
+        }
         _settings = maintenance.Settings with { Credits = _credits };
         _database.SaveSettings(_settings);
-        _matrix.CompanyName = _settings.CompanyName;
-        _matrix.VenueName = _settings.VenueName;
-        _albumCarousel.CompanyName = _settings.CompanyName;
-        _albumCarousel.VenueName = _settings.VenueName;
-        BindSelection();
+        _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
+        _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
+        if (imported != null) Rebuild(jumpToStart: true); else BindSelection();
     }
 
     void Move(int delta)
@@ -620,6 +581,8 @@ sealed class MainForm : Form
         else
             _trackIndex = Math.Clamp(_trackIndex, 0, SelectedAlbum.Tracks.Count - 1);
 
+        _matrix.SetAlbums(_visible);
+        _albumCarousel.SetAlbums(_visible);
         _alphabetCarousel.Index = _letterIndex;
         _alphabetCarousel.Caption = _mode == BrowseMode.ByArtist ? "ARTISTAS" : "ÁLBUMES";
         _alphabetCarousel.Matches = _visible.Count;
@@ -629,9 +592,7 @@ sealed class MainForm : Form
     void BindSelection()
     {
         var album = SelectedAlbum;
-        _matrix.SetAlbums(_visible);
         _matrix.SelectedIndex = _albumIndex;
-        _albumCarousel.SetAlbums(_visible);
         _albumCarousel.SelectedIndex = _albumIndex;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.Album = album;
