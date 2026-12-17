@@ -776,6 +776,31 @@ sealed class MainForm : Form
             PublishNow();
             return;
         }
+
+        var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
+        var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
+        var canNormal = _credits >= normalCost;
+        var canVip = _credits >= vipCost;
+        if (!canNormal && !canVip)
+        {
+            _error = $"CRÉDITOS INSUFICIENTES · NORMAL: {normalCost} · VIP: {vipCost}";
+            PublishNow();
+            return;
+        }
+
+        using var confirmation = new TrackRequestForm(
+            track.Title, track.Artist, track.MediaLabel, _credits, normalCost, vipCost);
+        if (confirmation.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        if (confirmation.IsVip)
+            EnqueuePriority(album, track);
+        else
+            EnqueueNormalTrack(album, track);
+    }
+
+    void EnqueueNormalTrack(Album album, Track track)
+    {
         var cost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         if (_credits < cost)
         {
