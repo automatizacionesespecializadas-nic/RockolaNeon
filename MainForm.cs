@@ -8,6 +8,7 @@ namespace RockolaNeon;
 sealed class MainForm : Form
 {
     const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+    const int TrackNavigationPauseSeconds = 5;
 
     LibraryLoad _library;
     readonly RockolaDatabase _database;
@@ -294,6 +295,9 @@ sealed class MainForm : Form
     {
         _secretExitPressed.Remove(e.KeyCode);
         base.OnKeyUp(e);
+        if (e.KeyCode is Keys.Up or Keys.Down)
+            _lastTrackNavigation = DateTime.UtcNow;
+
         if (e.KeyCode == _heldArrow)
         {
             _arrowHoldTimer.Stop();
@@ -373,11 +377,6 @@ sealed class MainForm : Form
         DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
         DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
 
-        // Saldo fijo en el encabezado: siempre visible, incluso en reposo.
-        var creditBounds = new RectangleF(28, 64, 340, 30);
-        Palette.FillRound(graphics, creditBounds, 8, Palette.Card);
-        DrawNeonText(graphics, $"CRÉDITOS DISPONIBLES: {AvailableCredits:N0}",
-            labelFont, Palette.Green, creditBounds);
     }
 
     void LayoutChrome()
@@ -450,7 +449,7 @@ sealed class MainForm : Form
         // Al dejar de navegar, vuelve a girar usando el intervalo configurado.
         var now = DateTime.UtcNow;
         var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
-        if ((now - _lastTrackNavigation).TotalSeconds < shuffleSeconds ||
+        if ((now - _lastTrackNavigation).TotalSeconds < TrackNavigationPauseSeconds ||
             (now - _lastIdleAlbumShuffle).TotalSeconds < shuffleSeconds)
             return;
 
@@ -733,9 +732,12 @@ sealed class MainForm : Form
         _matrix.SelectedIndex = _albumIndex;
         _albumCarousel.SelectedIndex = _albumIndex;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
-        _tracks.Album = album;
+        if (!ReferenceEquals(_tracks.Album, album))
+        {
+            _tracks.Album = album;
+            _tracks.SetTracks(album?.Tracks ?? []);
+        }
         _tracks.SelectedIndex = album == null || album.Tracks.Count == 0 ? -1 : _trackIndex;
-        _tracks.SetTracks(album?.Tracks ?? []);
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.EnsureVisible();
@@ -1332,6 +1334,8 @@ sealed class MainForm : Form
         if (_audio.Length > TimeSpan.Zero)
             duration = _audio.Length;
 
+        _matrix.Credits = AvailableCredits;
+        _albumCarousel.Credits = AvailableCredits;
         _now.State = new PlaybackView
         {
             Title = current?.Track.Title ?? "Silencio",
