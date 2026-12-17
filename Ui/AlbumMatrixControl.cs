@@ -22,6 +22,9 @@ sealed class AlbumMatrixControl : NeonControl
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int Credits { get; set; }
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool ZoneActive { get; set; } = true;
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -167,7 +170,11 @@ sealed class AlbumMatrixControl : NeonControl
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
         DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
-            new RectangleF(14, 10, Width - 28, 48));
+            new RectangleF(14, 8, Width - 28, 46));
+        DrawNeonLabel(graphics, VenueName, 15f, Palette.Magenta,
+            new RectangleF(18, 54, Width * 0.55f - 18, 28));
+        DrawNeonLabel(graphics, $"CRÉDITOS DISPONIBLES: {Credits:N0}", 15f, Palette.Green,
+            new RectangleF(Width * 0.55f, 54, Width * 0.45f - 18, 28));
         if (_albums.Length == 0)
         {
             using var brush = new SolidBrush(Palette.Muted);
@@ -189,10 +196,9 @@ sealed class AlbumMatrixControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
-        var pageText = _randomDisplayIndices != null
-            ? "ÁLBUMES ALEATORIOS"
-            : $"PÁGINA  {Page + 1}  /  {PageCount}";
-        graphics.DrawString(pageText, Palette.SmallBold, muted, new RectangleF(16, Height - 58, Width - 32, 18), Palette.Center);
+        if (_randomDisplayIndices == null)
+            graphics.DrawString($"PÁGINA  {Page + 1}  /  {PageCount}", Palette.SmallBold, muted,
+                new RectangleF(16, Height - 58, Width - 32, 18), Palette.Center);
         graphics.DrawString("↑ ↓ ← → ÁLBUMES      MANTENER ← / →  A–Z      ENTER / TAB  PISTAS", Palette.Small, muted, new RectangleF(12, Height - 34, Width - 24, 22), Palette.Center);
     }
 
@@ -283,7 +289,7 @@ sealed class AlbumMatrixControl : NeonControl
 
     RectangleF CardRect(int slot)
     {
-        const float header = 68f;
+        const float header = 94f;
         var footer = 112f;
         var gap = Math.Max(14f, Width * 0.018f);
         var grid = new RectangleF(gap, header, Width - gap * 2, Height - footer - header);
