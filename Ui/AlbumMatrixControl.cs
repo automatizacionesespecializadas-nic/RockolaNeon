@@ -5,7 +5,12 @@ namespace RockolaNeon.Ui;
 sealed class AlbumMatrixControl : NeonControl
 {
     Album[] _albums = [];
-    public int SelectedIndex { get; set; } = -1;
+    int _selectedIndex = -1;
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set { if (_selectedIndex == value) return; _selectedIndex = value; Invalidate(); }
+    }
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     public bool ZoneActive { get; set; } = true;
@@ -21,8 +26,8 @@ sealed class AlbumMatrixControl : NeonControl
 
     public void SetAlbums(IReadOnlyList<Album> albums)
     {
-        _albums = albums.ToArray();
-        Invalidate();
+        if (_albums.Length == albums.Count && _albums.SequenceEqual(albums)) return;
+        _albums = albums.ToArray(); Invalidate();
     }
 
     public int HitTest(Point location)
