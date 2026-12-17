@@ -125,7 +125,7 @@ sealed class MaintenanceForm : Form
     void ConfigureDecimal(NumericUpDown control, decimal value, int x, int y, int width,
         int decimals, decimal minimum, decimal maximum, decimal increment)
     {
-        control.Minimum = minimum; control.Maximum = maximum; control.DecimalPlaces = decimals;
+        control.Maximum = maximum; control.Minimum = minimum; control.DecimalPlaces = decimals;
         control.Increment = increment; control.Value = Math.Clamp(value, minimum, maximum);
         control.Font = Palette.Body; control.BackColor = Palette.Panel; control.ForeColor = Palette.Cyan;
         control.Bounds = new Rectangle(x, y, width, 38); Controls.Add(control);
