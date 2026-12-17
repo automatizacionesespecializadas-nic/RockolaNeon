@@ -139,14 +139,20 @@ sealed class MaintenanceForm : Form
     {
         box.Text = value; box.Font = Palette.Body; box.BackColor = Color.FromArgb(10, 10, 14);
         box.ForeColor = Palette.Ink; box.BorderStyle = BorderStyle.FixedSingle;
-        box.Bounds = new Rectangle(x, y, width, 46); box.TabStop = true; _activeTab.Controls.Add(box);
+        box.Bounds = new Rectangle(x, y, width, 46); box.TabStop = true;
+        box.Enter += (_, _) => box.BackColor = Palette.Card;
+        box.Leave += (_, _) => box.BackColor = Color.FromArgb(10, 10, 14);
+        _activeTab.Controls.Add(box);
     }
 
     void ConfigureNumber(NumericUpDown control, int value, int x, int y)
     {
         control.Minimum = 1; control.Maximum = 100; control.Value = Math.Clamp(value, 1, 100);
         control.Font = Palette.Body; control.BackColor = Color.FromArgb(10, 10, 14); control.ForeColor = Palette.Cyan;
-        control.Bounds = new Rectangle(x, y, 250, 46); control.TabStop = true; _activeTab.Controls.Add(control);
+        control.Bounds = new Rectangle(x, y, 250, 46); control.TabStop = true;
+        control.Enter += (_, _) => control.BackColor = Palette.Card;
+        control.Leave += (_, _) => control.BackColor = Color.FromArgb(10, 10, 14);
+        _activeTab.Controls.Add(control);
     }
 
     void ConfigureDecimal(NumericUpDown control, decimal value, int x, int y, int width,
@@ -155,7 +161,10 @@ sealed class MaintenanceForm : Form
         control.Maximum = maximum; control.Minimum = minimum; control.DecimalPlaces = decimals;
         control.Increment = increment; control.Value = Math.Clamp(value, minimum, maximum);
         control.Font = Palette.Body; control.BackColor = Palette.Panel; control.ForeColor = Palette.Cyan;
-        control.Bounds = new Rectangle(x, y, width, 46); control.TabStop = true; _activeTab.Controls.Add(control);
+        control.Bounds = new Rectangle(x, y, width, 46); control.TabStop = true;
+        control.Enter += (_, _) => control.BackColor = Palette.Card;
+        control.Leave += (_, _) => control.BackColor = Palette.Panel;
+        _activeTab.Controls.Add(control);
     }
 
     void ConfigureDate(DateTimePicker picker, DateTime value, int x, int y)
@@ -249,12 +258,18 @@ sealed class MaintenanceForm : Form
         }
     }
 
-    Button MakeButton(string text, Color color, int x, int y, int width, int height) => new()
+    Button MakeButton(string text, Color color, int x, int y, int width, int height)
     {
-        Text = text, Bounds = new Rectangle(x, y, width, height), FlatStyle = FlatStyle.Flat,
-        BackColor = Color.Black, ForeColor = color, Font = Palette.BodyBold, DialogResult = DialogResult.None,
-        TabStop = true, FlatAppearance = { BorderSize = 2, BorderColor = Palette.Muted, MouseOverBackColor = Palette.Card }
-    };
+        var button = new Button
+        {
+            Text = text, Bounds = new Rectangle(x, y, width, height), FlatStyle = FlatStyle.Flat,
+            BackColor = Color.Black, ForeColor = color, Font = Palette.BodyBold, DialogResult = DialogResult.None,
+            TabStop = true, FlatAppearance = { BorderSize = 2, BorderColor = Palette.Muted, MouseOverBackColor = Palette.Card }
+        };
+        button.GotFocus += (_, _) => button.FlatAppearance.BorderColor = color;
+        button.LostFocus += (_, _) => button.FlatAppearance.BorderColor = Palette.Muted;
+        return button;
+    }
 
     void ConfigureActionButton(Button button, Color accent, int x, int y, int width, int height)
     {
