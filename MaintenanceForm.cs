@@ -46,6 +46,8 @@ sealed class MaintenanceForm : Form
 
         _tabs.Bounds = new Rectangle(24, 76, 1192, 780);
         _tabs.Font = Palette.BodyBold;
+        _tabs.SizeMode = TabSizeMode.Fixed;
+        _tabs.ItemSize = new Size(220, 46);
         _tabs.BackColor = Color.Black;
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
@@ -125,6 +127,7 @@ sealed class MaintenanceForm : Form
         _cancelButton.Text = "CANCELAR"; ConfigureActionButton(_cancelButton, Palette.Magenta, 1064, 878, 152, 58);
         _cancelButton.DialogResult = DialogResult.Cancel; Controls.Add(_cancelButton);
         AcceptButton = _saveButton; CancelButton = _cancelButton;
+        Shown += (_, _) => _company.Focus();
     }
 
     void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Color.Black,
