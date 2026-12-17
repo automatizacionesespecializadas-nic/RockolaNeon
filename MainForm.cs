@@ -34,6 +34,9 @@ sealed class MainForm : Form
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
     int _credits;
+    bool _isRandomPlayback;
+    QueueItem? _randomItem;
+    DateTime _lastUserActivity = DateTime.UtcNow;
     int _totalTracks;
     int _totalArtists;
 
@@ -86,35 +89,51 @@ sealed class MainForm : Form
         _alphabetCarousel.Letters = Letters;
         _alphabetCarousel.Visible = false;
         _albumCarousel.Visible = false;
-        _albumCarousel.AlbumSelected += (_, index) => SelectAlbum(index, FocusZone.Tracks);
+        _albumCarousel.AlbumSelected += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Tracks);
+        };
         Controls.Add(_matrix);
         Controls.Add(_tracks);
         Controls.Add(_now);
         Controls.Add(_alphabetCarousel);
         Controls.Add(_albumCarousel);
 
-        _matrix.ItemClicked += (_, index) => SelectAlbum(index, FocusZone.Albums);
-        _matrix.ItemDoubleClicked += (_, index) => SelectAlbum(index, FocusZone.Tracks);
+        _matrix.ItemClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Albums);
+        };
+        _matrix.ItemDoubleClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Tracks);
+        };
         _matrix.WheelStep += (_, delta) =>
         {
+            RegisterUserActivity();
             SetZone(FocusZone.Albums);
             MoveAlbum(delta);
         };
 
         _tracks.ItemClicked += (_, index) =>
         {
+            RegisterUserActivity();
             _trackIndex = index;
             SetZone(FocusZone.Tracks);
             BindSelection();
         };
         _tracks.ItemDoubleClicked += (_, index) =>
         {
+            RegisterUserActivity();
             _trackIndex = index;
             SetZone(FocusZone.Tracks);
             EnqueueSelectedTrack();
         };
         _tracks.WheelStep += (_, delta) =>
         {
+            RegisterUserActivity();
             SetZone(FocusZone.Tracks);
             MoveTrack(delta);
         };
@@ -172,6 +191,7 @@ sealed class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
         if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
@@ -256,6 +276,7 @@ sealed class MainForm : Form
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        RegisterUserActivity();
         base.OnMouseDown(e);
         if (_modeRect.Contains(e.Location))
             ToggleMode();
@@ -356,6 +377,7 @@ sealed class MainForm : Form
     void Animate()
     {
         _phase += 0.075f;
+        TryStartIdlePlayback();
         if (_overlay && (DateTime.UtcNow - _overlaySeen).TotalSeconds >= 2)
             HideOverlay();
 
@@ -472,7 +494,7 @@ sealed class MainForm : Form
 
     void OpenMaintenance()
     {
-        using var maintenance = new MaintenanceForm(_settings, _database.DatabasePath);
+        using var maintenance = new MaintenanceForm(_settings, _database);
         if (maintenance.ShowDialog(this) != DialogResult.OK) return;
         var imported = maintenance.ImportedLibrary;
         if (imported != null)
@@ -606,11 +628,38 @@ sealed class MainForm : Form
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
 
+    void RegisterUserActivity()
+    {
+        _lastUserActivity = DateTime.UtcNow;
+        if (!_isRandomPlayback)
+            return;
+
+        _isRandomPlayback = false;
+        _randomItem = null;
+        _audio.Stop();
+        HideVideoOutput();
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        _error = null;
+        PublishNow();
+    }
+
     void AddCredit()
     {
-        _credits++;
+        var newBalance = _credits + 1;
+        try
+        {
+            _database.RegisterCreditTopUp(newBalance, _settings.PricePerCredit, _settings.BarOwnerPercent);
+        }
+        catch (Exception ex)
+        {
+            _error = $"NO SE PUDO REGISTRAR EL CRÉDITO · {ex.Message}";
+            PublishNow();
+            return;
+        }
+
+        _credits = newBalance;
         _settings = _settings with { Credits = _credits };
-        _database.SaveCredits(_credits);
         _error = null;
         PublishNow();
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
@@ -618,6 +667,7 @@ sealed class MainForm : Form
 
     void EnqueueSelectedTrack()
     {
+        RegisterUserActivity();
         var album = SelectedAlbum;
         if (album == null || album.Tracks.Count == 0)
             return;
@@ -638,10 +688,24 @@ sealed class MainForm : Form
             return;
         }
 
+        var newBalance = _credits - cost;
+        var category = track.IsVideo ? "NormalVideo" : "NormalAudio";
+        try
+        {
+            _database.RegisterConsumption(newBalance, category, cost,
+                _settings.PricePerCredit, _settings.BarOwnerPercent,
+                $"{album.Artist} · {album.Title} · {track.Title}");
+        }
+        catch (Exception ex)
+        {
+            _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
+            PublishNow();
+            return;
+        }
+
         _queue.Add(new QueueItem { Album = album, Track = track });
-        _credits -= cost;
+        _credits = newBalance;
         _settings = _settings with { Credits = _credits };
-        _database.SaveCredits(_credits);
         _error = null;
 
         if (CurrentItem == null)
@@ -660,6 +724,7 @@ sealed class MainForm : Form
     // Las solicitudes prioritarias se agregan después de la pista actual; nunca la interrumpen.
     public bool EnqueuePriority(Album album, Track track)
     {
+        RegisterUserActivity();
         if (!album.Tracks.Contains(track))
             return false;
 
@@ -672,9 +737,23 @@ sealed class MainForm : Form
             return false;
         }
 
-        _credits -= cost;
+        var newBalance = _credits - cost;
+        var category = track.IsVideo ? "VipVideo" : "VipAudio";
+        try
+        {
+            _database.RegisterConsumption(newBalance, category, cost,
+                _settings.PricePerCredit, _settings.BarOwnerPercent,
+                $"{album.Artist} · {album.Title} · {track.Title}");
+        }
+        catch (Exception ex)
+        {
+            _error = $"NO SE PUDO REGISTRAR EL CONSUMO VIP · {ex.Message}";
+            PublishNow();
+            return false;
+        }
+
+        _credits = newBalance;
         _settings = _settings with { Credits = _credits };
-        _database.SaveCredits(_credits);
         _error = null;
 
         _priorityQueue.Add(new QueueItem { Album = album, Track = track, IsPriority = true });
@@ -761,7 +840,10 @@ sealed class MainForm : Form
             return;
         try
         {
-            BeginInvoke(AdvanceQueue);
+            if (_isRandomPlayback)
+                BeginInvoke(FinishRandomPlayback);
+            else
+                BeginInvoke(AdvanceQueue);
         }
         catch (InvalidOperationException)
         {
@@ -809,6 +891,89 @@ sealed class MainForm : Form
         HideVideoOutput();
         _tracks.NowPlaying = null;
         _tracks.Invalidate();
+        _lastUserActivity = DateTime.UtcNow;
+        PublishNow();
+    }
+
+    void TryStartIdlePlayback()
+    {
+        if (_isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
+            _queue.Count > 0 || _priorityQueue.Count > 0)
+            return;
+        if ((DateTime.UtcNow - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
+            return;
+
+        var candidates = _library.Albums
+            .Where(album => !album.IsDemo)
+            .SelectMany(album => album.Tracks.Select(track => new QueueItem { Album = album, Track = track }))
+            .Where(item => !string.IsNullOrWhiteSpace(item.Track.FilePath) &&
+                File.Exists(item.Track.FilePath) && (!item.Track.IsVideo || HasSecondaryScreen()))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            _lastUserActivity = DateTime.UtcNow;
+            return;
+        }
+
+        var selected = candidates[Random.Shared.Next(candidates.Count)];
+        if (selected.Track.IsVideo)
+        {
+            if (!TryShowVideoOutput())
+            {
+                _lastUserActivity = DateTime.UtcNow;
+                return;
+            }
+        }
+        else
+        {
+            HideVideoOutput();
+        }
+
+        _isRandomPlayback = true;
+        _randomItem = selected;
+        _error = _audio.Play(selected.Track);
+        if (_error != null)
+        {
+            _isRandomPlayback = false;
+            _randomItem = null;
+            HideVideoOutput();
+            _lastUserActivity = DateTime.UtcNow;
+            PublishNow();
+            return;
+        }
+
+        try
+        {
+            _database.RecordRandomPlayback(selected.Track.IsVideo,
+                $"{selected.Album.Artist} · {selected.Album.Title} · {selected.Track.Title}");
+        }
+        catch (Exception ex)
+        {
+            _audio.Stop();
+            _isRandomPlayback = false;
+            _randomItem = null;
+            HideVideoOutput();
+            _error = $"NO SE PUDO REGISTRAR LA REPRODUCCIÓN ALEATORIA · {ex.Message}";
+            _lastUserActivity = DateTime.UtcNow;
+            PublishNow();
+            return;
+        }
+
+        _error = null;
+        PublishNow();
+    }
+
+    void FinishRandomPlayback()
+    {
+        if (!_isRandomPlayback)
+            return;
+        _isRandomPlayback = false;
+        _randomItem = null;
+        HideVideoOutput();
+        _lastUserActivity = DateTime.UtcNow;
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
         PublishNow();
     }
 
@@ -832,7 +997,7 @@ sealed class MainForm : Form
 
     void PublishNow(float? glow = null)
     {
-        QueueItem? current = CurrentItem;
+        QueueItem? current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
         QueueItem? next = NextItem;
         var duration = current?.Track.Duration ?? TimeSpan.Zero;
         if (_audio.Length > TimeSpan.Zero)
