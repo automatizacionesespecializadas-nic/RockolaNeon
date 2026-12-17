@@ -220,8 +220,6 @@ sealed class AlbumCarouselControl : NeonControl
         }
 
         using var muted = new SolidBrush(Palette.Muted);
-        DrawNeonLabel(g, VenueName, 25f, Palette.Magenta,
-            new RectangleF(12, Height - 96, Width - 24, 38));
         g.DrawString($"{SelectedIndex + 1} / {_albums.Length}     ·     ← → ÁLBUMES     ·     ↑ ↓ CANCIONES     ·     MANTENER ← / → PARA BUSCAR A–Z",
             Palette.SmallBold, muted, new RectangleF(12, Height - 48, Width - 24, 22), Palette.Center);
     }
