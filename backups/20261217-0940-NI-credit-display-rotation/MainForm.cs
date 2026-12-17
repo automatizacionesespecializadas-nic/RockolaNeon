@@ -1,0 +1,1242 @@
+using RockolaNeon.Models;
+using RockolaNeon.Services;
+using RockolaNeon.Ui;
+
+namespace RockolaNeon;
+
+sealed class MainForm : Form
+{
+    const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+
+    LibraryLoad _library;
+    readonly RockolaDatabase _database;
+    RockolaSettings _settings;
+    readonly AudioEngine _audio = new();
+    readonly AlbumMatrixControl _matrix = new();
+    readonly TrackListControl _tracks = new();
+    VideoOutputForm? _videoOutput;
+    readonly NowPlayingControl _now = new();
+    readonly AlphabetCarousel _alphabetCarousel = new();
+    readonly AlbumCarouselControl _albumCarousel = new();
+    readonly System.Windows.Forms.Timer _arrowHoldTimer;
+    readonly System.Windows.Forms.Timer _secretExitTimer;
+    readonly List<Keys> _secretExitPending = [];
+    readonly HashSet<Keys> _secretExitPressed = [];
+    static readonly Keys[] SecretExitSequence = [Keys.Right, Keys.Right, Keys.Left, Keys.Left, Keys.Up, Keys.Down, Keys.Enter];
+    static readonly Keys[] MaintenanceSequence = [Keys.Right, Keys.Left, Keys.Up, Keys.Down, Keys.Enter];
+    DateTime _secretExitStarted;
+    Keys _heldArrow;
+    bool _longArrowTriggered;
+    bool _carouselSkin;
+    readonly System.Windows.Forms.Timer _timer;
+    readonly List<Album> _visible = [];
+    readonly List<QueueItem> _queue = [];
+    readonly List<QueueItem> _priorityQueue = [];
+    QueueItem? _currentPriority;
+    int _credits;
+    bool _isRandomPlayback;
+    bool _idleAlbumDisplayActive;
+    QueueItem? _randomItem;
+    QueueItem? _startingQueueItem;
+    DateTime _lastUserActivity = DateTime.UtcNow;
+    DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
+    DateTime _lastIdleRandomAttempt = DateTime.MinValue;
+    int _totalTracks;
+    int _totalArtists;
+
+    BrowseMode _mode = BrowseMode.ByArtist;
+    FocusZone _zone = FocusZone.Albums;
+    int _albumIndex;
+    int _trackIndex;
+    int _letterIndex;
+    int _queuePos = -1;
+    int _headerH = 88;
+    float _phase;
+    bool _overlay;
+    DateTime _overlaySeen;
+    string? _error;
+    Rectangle _modeRect;
+    Rectangle _exitRect;
+
+    public MainForm()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        UpdateStyles();
+
+        Text = "RockolaNeon";
+        KeyPreview = true;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Palette.Bg;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = Palette.Body;
+        DoubleBuffered = true;
+
+        _database = new RockolaDatabase();
+        _settings = _database.LoadSettings();
+        _credits = _settings.Credits;
+        _library = MusicLibrary.Load(_settings.MusicFolderPath);
+        // Persistir la carpeta efectiva (absoluta) para que el siguiente inicio
+        // use exactamente la misma ubicación, incluso cuando se cargue el catálogo demo.
+        if (!string.Equals(_settings.MusicFolderPath, _library.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            _database.SaveMusicFolderPath(_library.Folder);
+            _settings = _settings with { MusicFolderPath = _library.Folder };
+        }
+        if (!_library.IsDemo && _library.Albums.Count > 0)
+            _database.SyncCatalog(_library.Albums);
+        _matrix.CompanyName = _settings.CompanyName;
+        _matrix.VenueName = _settings.VenueName;
+        _albumCarousel.CompanyName = _settings.CompanyName;
+        _albumCarousel.VenueName = _settings.VenueName;
+        _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
+        _totalArtists = _library.Albums
+            .Select(album => album.Artist?.Trim())
+            .Where(artist => !string.IsNullOrWhiteSpace(artist))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .Count();
+        _audio.Finished += OnAudioFinished;
+        _audio.Started += OnAudioStarted;
+
+        _alphabetCarousel.Letters = Letters;
+        _alphabetCarousel.Visible = false;
+        _albumCarousel.Visible = false;
+        _albumCarousel.AlbumSelected += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Tracks);
+        };
+        Controls.Add(_matrix);
+        Controls.Add(_tracks);
+        Controls.Add(_now);
+        Controls.Add(_alphabetCarousel);
+        Controls.Add(_albumCarousel);
+
+        // Cualquier clic dentro de las superficies de la rockola interrumpe
+        // inmediatamente la reproducción ambiental.
+        _matrix.MouseDown += (_, _) => RegisterUserActivity();
+        _albumCarousel.MouseDown += (_, _) => RegisterUserActivity();
+        _tracks.MouseDown += (_, _) => RegisterUserActivity();
+        _now.MouseDown += (_, _) => RegisterUserActivity();
+        _alphabetCarousel.MouseDown += (_, _) => RegisterUserActivity();
+
+        _matrix.ItemClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Albums);
+        };
+        _matrix.ItemDoubleClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            SelectAlbum(index, FocusZone.Tracks);
+        };
+        _matrix.WheelStep += (_, delta) =>
+        {
+            RegisterUserActivity();
+            SetZone(FocusZone.Albums);
+            MoveAlbum(delta);
+        };
+
+        _tracks.ItemClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            _trackIndex = index;
+            SetZone(FocusZone.Tracks);
+            BindSelection();
+        };
+        _tracks.ItemDoubleClicked += (_, index) =>
+        {
+            RegisterUserActivity();
+            _trackIndex = index;
+            SetZone(FocusZone.Tracks);
+            EnqueueSelectedTrack();
+        };
+        _tracks.WheelStep += (_, delta) =>
+        {
+            RegisterUserActivity();
+            SetZone(FocusZone.Tracks);
+            MoveTrack(delta);
+        };
+        _tracks.IsQueued = IsQueued;
+
+        _secretExitTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+        _secretExitTimer.Tick += (_, _) => FlushSecretExitSequence();
+
+        _arrowHoldTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        _arrowHoldTimer.Tick += (_, _) =>
+        {
+            _arrowHoldTimer.Stop();
+            if (_heldArrow is Keys.Left or Keys.Right)
+            {
+                _longArrowTriggered = true;
+                NudgeLetter(_heldArrow == Keys.Left ? -1 : 1);
+            }
+        };
+
+        _timer = new System.Windows.Forms.Timer { Interval = 33 };
+        _timer.Tick += (_, _) => Animate();
+        _timer.Start();
+        Rebuild(jumpToStart: true);
+    }
+
+    Album? SelectedAlbum => _albumIndex >= 0 && _albumIndex < _visible.Count ? _visible[_albumIndex] : null;
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
+        Bounds = screen.Bounds;
+        LayoutChrome();
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        LayoutChrome();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _timer.Stop();
+        _timer.Dispose();
+        _arrowHoldTimer.Stop();
+        _arrowHoldTimer.Dispose();
+        _secretExitTimer.Stop();
+        _secretExitTimer.Dispose();
+        HideVideoOutput();
+        _audio.Dispose();
+        _library.DisposeCovers();
+        base.OnFormClosed(e);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        RegisterUserActivity();
+        var key = keyData & Keys.KeyCode;
+        var control = (keyData & Keys.Control) == Keys.Control;
+        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
+            return true;
+        switch (key)
+        {
+            case Keys.F1:
+                ToggleMode();
+                return true;
+            case Keys.F2:
+                ToggleSkin();
+                return true;
+            case Keys.Tab:
+                SetZone(_zone == FocusZone.Albums ? FocusZone.Tracks : FocusZone.Albums);
+                BindSelection();
+                return true;
+            case Keys.Enter:
+                if (_overlay)
+                    HideOverlay();
+                else if (_zone == FocusZone.Albums)
+                    SetZone(FocusZone.Tracks);
+                else
+                    EnqueueSelectedTrack();
+                BindSelection();
+                return true;
+            case Keys.Escape:
+                if (_overlay)
+                    HideOverlay();
+                else if (_zone == FocusZone.Tracks)
+                    SetZone(FocusZone.Albums);
+                BindSelection();
+                return true;
+            case Keys.Left:
+            case Keys.Right:
+                if (_heldArrow != key)
+                {
+                    _heldArrow = key;
+                    _longArrowTriggered = false;
+                    _arrowHoldTimer.Stop();
+                    _arrowHoldTimer.Start();
+                }
+                return true;
+            case Keys.Up:
+            case Keys.Down:
+                SetZone(FocusZone.Tracks);
+                MoveTrack(key == Keys.Up ? -1 : 1);
+                TouchOverlay();
+                return true;
+            case Keys.Add:
+            case Keys.Oemplus:
+                AddCredit();
+                return true;
+            case Keys.Space:
+                _audio.TogglePause();
+                PublishNow();
+                return true;
+            case Keys.Q when control:
+                Close();
+                return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        _secretExitPressed.Remove(e.KeyCode);
+        base.OnKeyUp(e);
+        if (e.KeyCode == _heldArrow)
+        {
+            _arrowHoldTimer.Stop();
+            if (!_longArrowTriggered)
+            {
+                if (_overlay) NudgeLetter(e.KeyCode == Keys.Left ? -1 : 1);
+                else MoveAlbum(e.KeyCode == Keys.Left ? -1 : 1);
+            }
+            _heldArrow = Keys.None;
+            _longArrowTriggered = false;
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        RegisterUserActivity();
+        base.OnMouseDown(e);
+        if (_modeRect.Contains(e.Location))
+            ToggleMode();
+        else if (_exitRect.Contains(e.Location))
+            Close();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        Cursor = _modeRect.Contains(e.Location) || _exitRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var graphics = e.Graphics;
+        Palette.Prepare(graphics);
+        graphics.Clear(Palette.Bg);
+        using (var left = new SolidBrush(Color.FromArgb(32, Palette.Cyan)))
+            graphics.FillEllipse(left, -200, -180, 560, 420);
+        using (var right = new SolidBrush(Color.FromArgb(28, Palette.Magenta)))
+            graphics.FillEllipse(right, Width - 380, -120, 460, 320);
+        using (var bottom = new SolidBrush(Color.FromArgb(22, Palette.Green)))
+            graphics.FillEllipse(bottom, Width / 3, Height - 160, 420, 220);
+
+        var logoX = 28f;
+        var logoY = 10f;
+        var logoHeight = 48f;
+        var logoWord = graphics.MeasureString("ROCKOLA", Palette.Logo).Width;
+        DrawNeonText(graphics, "ROCKOLA", Palette.Logo, Palette.Cyan,
+            new RectangleF(logoX, logoY, logoWord + 4, logoHeight));
+        DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
+            new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
+
+        var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
+        var countersRight = _modeRect.Left - 22f;
+        var countersWidth = Math.Max(0f, countersRight - countersLeft);
+        var counterWidth = countersWidth / 3f;
+        using var counterFont = Palette.FontOf("Bahnschrift", 22f, FontStyle.Bold);
+        using var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
+        var counterValues = new[]
+        {
+            (_totalArtists.ToString("N0"), "ARTISTAS", Palette.Cyan),
+            (_library.Albums.Count.ToString("N0"), "ÁLBUMES", Palette.Magenta),
+            (_totalTracks.ToString("N0"), "CANCIONES", Palette.Green)
+        };
+        for (var i = 0; i < counterValues.Length; i++)
+        {
+            var item = counterValues[i];
+            // Número y etiqueta comparten la misma franja vertical que los botones.
+            var bounds = new RectangleF(countersLeft + i * counterWidth, 18, counterWidth, 42);
+            var valueWidth = Math.Min(bounds.Width * 0.38f, 82f);
+            var labelBounds = new RectangleF(bounds.X + valueWidth, bounds.Y, bounds.Width - valueWidth, bounds.Height);
+            DrawNeonText(graphics, item.Item1, counterFont, item.Item3,
+                new RectangleF(bounds.X, bounds.Y, valueWidth, bounds.Height));
+            DrawNeonText(graphics, item.Item2, labelFont, item.Item3, labelBounds);
+        }
+
+        var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
+        DrawChromeButton(graphics, _modeRect, $"{mode}    F1", Palette.Cycle(_phase));
+        DrawChromeButton(graphics, _exitRect, "SALIR", Palette.Magenta);
+    }
+
+    void LayoutChrome()
+    {
+        if (ClientSize.Width < 320 || ClientSize.Height < 240)
+            return;
+
+        _headerH = Math.Max(112, (int)(ClientSize.Height * 0.105));
+        var gap = Math.Max(14, ClientSize.Width / 100);
+        var top = _headerH + gap / 2;
+        var panels = ClientSize.Width - gap * 3;
+        var leftW = (int)Math.Round(panels * 0.60);
+        var rightW = panels - leftW;
+        var rightX = gap + leftW + gap;
+        var nowH = Math.Clamp((int)(ClientSize.Height * 0.20), 136, 210);
+        var bottom = ClientSize.Height - gap;
+
+        _matrix.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        _matrix.Visible = !_carouselSkin;
+        _albumCarousel.Bounds = new Rectangle(gap, top, leftW, bottom - top);
+        _albumCarousel.Visible = _carouselSkin;
+        _now.Bounds = new Rectangle(rightX, bottom - nowH, rightW, nowH);
+        var rightAvailable = Math.Max(100, _now.Top - top - gap);
+        _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
+
+        var alphabetW = Math.Min(980, ClientSize.Width - 80);
+        _alphabetCarousel.Bounds = new Rectangle((ClientSize.Width - alphabetW) / 2, (ClientSize.Height - 240) / 2, alphabetW, 240);
+        _modeRect = new Rectangle(ClientSize.Width - 390, 18, 230, 42);
+        _exitRect = new Rectangle(ClientSize.Width - 140, 18, 108, 42);
+        if (_overlay)
+            _alphabetCarousel.BringToFront();
+        else if (_carouselSkin)
+            _albumCarousel.BringToFront();
+        Invalidate();
+    }
+
+    void Animate()
+    {
+        _phase += 0.075f;
+        TryStartIdlePlayback();
+        ShuffleIdleAlbums();
+        if (_overlay && (DateTime.UtcNow - _overlaySeen).TotalSeconds >= 2)
+            HideOverlay();
+
+        var glow = 0.5f + 0.5f * MathF.Sin(_phase);
+        _matrix.Phase = _phase;
+        _tracks.Phase = _phase;
+        _alphabetCarousel.Phase = _phase;
+        _albumCarousel.Phase = _phase;
+        _matrix.ZoneActive = _zone == FocusZone.Albums;
+        _tracks.ZoneActive = _zone == FocusZone.Tracks;
+        if (_carouselSkin) _albumCarousel.Invalidate(); else _matrix.Invalidate();
+        _tracks.Invalidate();
+        if (_alphabetCarousel.Visible) _alphabetCarousel.Invalidate();
+        PublishNow(glow);
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
+    void ShuffleIdleAlbums()
+    {
+        var busy = _isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
+            _queue.Count > 0 || _priorityQueue.Count > 0;
+
+        if (busy || _overlay || _visible.Count == 0)
+        {
+            RestoreIdleAlbumDisplay();
+            return;
+        }
+
+        // El intervalo se configura en Mantenimiento; el valor inicial es 3 segundos.
+        var now = DateTime.UtcNow;
+        var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
+        if ((now - _lastUserActivity).TotalSeconds < shuffleSeconds ||
+            (now - _lastIdleAlbumShuffle).TotalSeconds < shuffleSeconds)
+            return;
+
+        _lastIdleAlbumShuffle = now;
+        _idleAlbumDisplayActive = true;
+
+        if (_carouselSkin)
+        {
+            if (_visible.Count <= 1)
+                return;
+
+            var next = _albumIndex;
+            while (next == _albumIndex)
+                next = Random.Shared.Next(_visible.Count);
+
+            // El álbum centrado es la selección real: actualiza también su lista de canciones.
+            _albumIndex = next;
+            _trackIndex = 0;
+            BindSelection();
+            return;
+        }
+
+        // El primer espacio de la matriz es el selector fijo. El álbum que cae
+        // allí se convierte en la selección real y sincroniza la lista de canciones.
+        var indices = Enumerable.Range(0, _visible.Count).ToArray();
+        for (var i = indices.Length - 1; i > 0; i--)
+        {
+            var j = Random.Shared.Next(i + 1);
+            (indices[i], indices[j]) = (indices[j], indices[i]);
+        }
+
+        var display = indices.Take(Math.Min(4, indices.Length)).ToArray();
+        if (display.Length == 0)
+            return;
+
+        _albumIndex = display[0];
+        _trackIndex = 0;
+        _matrix.SetRandomDisplayIndices(display);
+        BindSelection();
+    }
+
+    void RestoreIdleAlbumDisplay()
+    {
+        _idleAlbumDisplayActive = false;
+        _matrix.UseCatalogOrder();
+        _matrix.SelectedIndex = _albumIndex;
+        _albumCarousel.SelectedIndex = _albumIndex;
+    }
+
+    void ToggleSkin()
+    {
+        _carouselSkin = !_carouselSkin;
+        _matrix.Visible = !_carouselSkin;
+        _albumCarousel.Visible = _carouselSkin;
+        _alphabetCarousel.Visible = false;
+        _overlay = false;
+        BindSelection();
+        LayoutChrome();
+    }
+
+    void ToggleMode()
+    {
+        _mode = _mode == BrowseMode.ByArtist ? BrowseMode.ByAlbum : BrowseMode.ByArtist;
+        Rebuild(jumpToStart: false);
+    }
+
+    void NudgeLetter(int direction)
+    {
+        if (!_overlay)
+        {
+            var album = SelectedAlbum;
+            var seed = album == null
+                ? '*'
+                : Palette.Initial(_mode == BrowseMode.ByArtist ? album.Artist : album.Title);
+            var found = Letters.IndexOf(seed);
+            _letterIndex = found < 0 ? 0 : found;
+            _overlay = true;
+            _alphabetCarousel.Visible = true;
+            _alphabetCarousel.BringToFront();
+        }
+
+        _letterIndex = (_letterIndex + direction + Letters.Length) % Letters.Length;
+        _overlaySeen = DateTime.UtcNow;
+        Rebuild(jumpToStart: true);
+    }
+
+    void TouchOverlay()
+    {
+        if (_overlay)
+            _overlaySeen = DateTime.UtcNow;
+    }
+
+    void HideOverlay()
+    {
+        _overlay = false;
+        _alphabetCarousel.Visible = false;
+
+        // Al cerrar el buscador se restaura el catálogo completo y se conserva
+        // el álbum seleccionado siempre que siga existiendo en la lista.
+        if (_letterIndex != 0)
+        {
+            _letterIndex = 0;
+            Rebuild(jumpToStart: false);
+        }
+
+        if (_carouselSkin)
+            _albumCarousel.BringToFront();
+        else
+            _matrix.BringToFront();
+    }
+
+    bool HandleSecretSequenceKey(Keys key)
+    {
+        // Las flechas se procesan inmediatamente; la detección de atajos no bloquea navegación ni pulsación larga.
+        if (_secretExitPressed.Contains(key)) return false;
+        if (_secretExitPending.Count > 0 && (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds >= 3000)
+            FlushSecretExitSequence();
+
+        var candidates = new[] { SecretExitSequence, MaintenanceSequence };
+        var next = _secretExitPending.Count;
+        var matches = candidates.Any(sequence => sequence.Length > next &&
+            sequence.Take(next).SequenceEqual(_secretExitPending) && sequence[next] == key);
+        if (!matches)
+        {
+            FlushSecretExitSequence();
+            if (key != Keys.Right) return false;
+            _secretExitStarted = DateTime.UtcNow; _secretExitTimer.Start();
+            _secretExitPending.Add(key); _secretExitPressed.Add(key);
+            return false;
+        }
+        if (next == 0) { _secretExitStarted = DateTime.UtcNow; _secretExitTimer.Start(); }
+        _secretExitPending.Add(key); _secretExitPressed.Add(key);
+        var completed = candidates.FirstOrDefault(sequence => sequence.Length == _secretExitPending.Count && sequence.SequenceEqual(_secretExitPending));
+        if (completed == null) return false;
+        var elapsed = (DateTime.UtcNow - _secretExitStarted).TotalMilliseconds;
+        _secretExitTimer.Stop(); _secretExitPending.Clear(); _secretExitPressed.Clear();
+        if (elapsed >= 3000) return false;
+        if (completed.SequenceEqual(MaintenanceSequence)) OpenMaintenance(); else Close();
+        return true;
+    }
+
+    void FlushSecretExitSequence()
+    {
+        _secretExitTimer.Stop(); _secretExitPending.Clear(); _secretExitPressed.Clear();
+    }
+
+    void OpenMaintenance()
+    {
+        _timer.Stop();
+        try
+        {
+            using var maintenance = new MaintenanceForm(_settings, _database);
+            if (maintenance.ShowDialog(this) != DialogResult.OK) return;
+            var imported = maintenance.ImportedLibrary;
+            if (imported != null)
+            {
+                try { _database.SyncCatalog(imported.Albums); }
+                catch (Exception ex)
+                {
+                    imported.DisposeCovers();
+                    MessageBox.Show(this, $"No se pudo guardar el nuevo catálogo. El anterior se conserva.\\n{ex.Message}",
+                        "Error al guardar catálogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                _library.DisposeCovers(); _library = imported;
+                _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
+                _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
+                    .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
+                _letterIndex = 0;
+            }
+            _settings = maintenance.Settings with { Credits = _credits };
+            _database.SaveSettings(_settings);
+            _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
+            _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
+            if (imported != null) Rebuild(jumpToStart: true); else BindSelection();
+        }
+        finally
+        {
+            _lastUserActivity = DateTime.UtcNow;
+            if (!IsDisposed) _timer.Start();
+        }
+    }
+
+    void Move(int delta)
+    {
+        if (_zone == FocusZone.Tracks)
+            MoveTrack(delta);
+        else
+            MoveAlbum(delta);
+    }
+
+    void MoveAlbum(int delta)
+    {
+        if (_visible.Count == 0)
+            return;
+        var current = _albumIndex < 0 ? 0 : _albumIndex;
+        _albumIndex = ((current + delta) % _visible.Count + _visible.Count) % _visible.Count;
+        _trackIndex = 0;
+        BindSelection();
+    }
+
+    void MoveTrack(int delta)
+    {
+        var album = SelectedAlbum;
+        if (album == null || album.Tracks.Count == 0)
+            return;
+        var next = _trackIndex + delta;
+        if (next < 0)
+            next = album.Tracks.Count - 1;
+        if (next >= album.Tracks.Count)
+            next = 0;
+        _trackIndex = next;
+        BindSelection();
+    }
+
+    void SelectAlbum(int index, FocusZone zone)
+    {
+        _albumIndex = index;
+        _trackIndex = 0;
+        SetZone(zone);
+        BindSelection();
+    }
+
+    void SetZone(FocusZone zone)
+    {
+        if (zone == FocusZone.Tracks && (SelectedAlbum == null || SelectedAlbum.Tracks.Count == 0))
+            zone = FocusZone.Albums;
+        _zone = zone;
+    }
+
+    void Rebuild(bool jumpToStart)
+    {
+        var previous = SelectedAlbum;
+        var previousTrack = _trackIndex;
+        var letter = Letters[_letterIndex];
+        IEnumerable<Album> query = _library.Albums;
+        if (letter != '*')
+        {
+            query = query.Where(album =>
+                Palette.Initial(_mode == BrowseMode.ByArtist ? album.Artist : album.Title) == letter);
+        }
+
+        var ordered = _mode == BrowseMode.ByArtist
+            ? query.OrderBy(album => album.Artist, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(album => album.Title, StringComparer.CurrentCultureIgnoreCase)
+            : query.OrderBy(album => album.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(album => album.Artist, StringComparer.CurrentCultureIgnoreCase);
+
+        _visible.Clear();
+        _visible.AddRange(ordered);
+
+        if (jumpToStart || previous == null)
+            _albumIndex = _visible.Count > 0 ? 0 : -1;
+        else
+        {
+            var kept = _visible.FindIndex(album => album.Id == previous.Id);
+            _albumIndex = kept >= 0 ? kept : _visible.Count > 0 ? 0 : -1;
+        }
+
+        var sameAlbum = SelectedAlbum?.Id == previous?.Id;
+        _trackIndex = sameAlbum ? previousTrack : 0;
+        if (SelectedAlbum == null || SelectedAlbum.Tracks.Count == 0)
+            _trackIndex = 0;
+        else
+            _trackIndex = Math.Clamp(_trackIndex, 0, SelectedAlbum.Tracks.Count - 1);
+
+        _matrix.SetAlbums(_visible);
+        _albumCarousel.SetAlbums(_visible);
+        _alphabetCarousel.Index = _letterIndex;
+        _alphabetCarousel.Caption = _mode == BrowseMode.ByArtist ? "ARTISTAS" : "ÁLBUMES";
+        _alphabetCarousel.Matches = _visible.Count;
+        BindSelection();
+    }
+
+    void BindSelection()
+    {
+        var album = SelectedAlbum;
+        if (!_idleAlbumDisplayActive)
+            _matrix.UseCatalogOrder();
+        _matrix.SelectedIndex = _albumIndex;
+        _albumCarousel.SelectedIndex = _albumIndex;
+        _matrix.ZoneActive = _zone == FocusZone.Albums;
+        _tracks.Album = album;
+        _tracks.SelectedIndex = album == null || album.Tracks.Count == 0 ? -1 : _trackIndex;
+        _tracks.SetTracks(album?.Tracks ?? []);
+        _tracks.ZoneActive = _zone == FocusZone.Tracks;
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.EnsureVisible();
+        _alphabetCarousel.Invalidate();
+        _albumCarousel.Invalidate();
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
+    void RegisterUserActivity()
+    {
+        _lastUserActivity = DateTime.UtcNow;
+        // La siguiente selección manual vuelve a la navegación normal del catálogo.
+        _idleAlbumDisplayActive = false;
+        if (!_isRandomPlayback)
+            return;
+
+        _isRandomPlayback = false;
+        _randomItem = null;
+        _audio.Stop();
+        HideVideoOutput();
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        _error = null;
+        PublishNow();
+    }
+
+    void AddCredit()
+    {
+        var newBalance = _credits + 1;
+        try
+        {
+            _database.RegisterCreditTopUp(newBalance, _settings.PricePerCredit, _settings.BarOwnerPercent);
+        }
+        catch (Exception ex)
+        {
+            _error = $"NO SE PUDO REGISTRAR EL CRÉDITO · {ex.Message}";
+            PublishNow();
+            return;
+        }
+
+        _credits = newBalance;
+        _settings = _settings with { Credits = _credits };
+        _error = null;
+        PublishNow();
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
+    void EnqueueSelectedTrack()
+    {
+        RegisterUserActivity();
+        var album = SelectedAlbum;
+        if (album == null || album.Tracks.Count == 0)
+            return;
+
+        _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
+        var track = album.Tracks[_trackIndex];
+        if (track.IsVideo && !HasSecondaryScreen())
+        {
+            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+            PublishNow();
+            return;
+        }
+
+        var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
+        var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
+        var availableCredits = AvailableCredits;
+        var canNormal = availableCredits >= normalCost;
+        var canVip = availableCredits >= vipCost;
+        if (!canNormal && !canVip)
+        {
+            _error = $"CRÉDITOS INSUFICIENTES · DISPONIBLES: {availableCredits} · NORMAL: {normalCost} · VIP: {vipCost}";
+            PublishNow();
+            return;
+        }
+
+        using var confirmation = new TrackRequestForm(
+            track.Title, track.Artist, track.MediaLabel, availableCredits, normalCost, vipCost);
+        if (confirmation.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        if (confirmation.IsVip)
+            EnqueuePriority(album, track);
+        else
+            EnqueueNormalTrack(album, track);
+    }
+
+    void EnqueueNormalTrack(Album album, Track track)
+    {
+        var cost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
+        if (AvailableCredits < cost)
+        {
+            _error = $"CRÉDITOS INSUFICIENTES · ESTA PISTA REQUIERE {cost}";
+            PublishNow();
+            return;
+        }
+
+        var category = track.IsVideo ? "NormalVideo" : "NormalAudio";
+        _queue.Add(new QueueItem
+        {
+            Album = album,
+            Track = track,
+            Cost = cost,
+            Category = category
+        });
+        _error = null;
+
+        if (CurrentItem == null)
+        {
+            _queuePos = 0;
+            StartQueue();
+        }
+        else
+        {
+            PublishNow();
+        }
+
+        _tracks.Invalidate();
+    }
+
+    // Las solicitudes prioritarias se agregan después de la pista actual; nunca la interrumpen.
+    public bool EnqueuePriority(Album album, Track track)
+    {
+        RegisterUserActivity();
+        if (!album.Tracks.Contains(track))
+            return false;
+
+        var cost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
+        if (AvailableCredits < cost)
+        {
+            _error = $"CRÉDITOS INSUFICIENTES · SOLICITUD VIP REQUIERE {cost}";
+            PublishNow();
+            return false;
+        }
+
+        var category = track.IsVideo ? "VipVideo" : "VipAudio";
+        _priorityQueue.Add(new QueueItem
+        {
+            Album = album,
+            Track = track,
+            IsPriority = true,
+            Cost = cost,
+            Category = category
+        });
+        _error = null;
+
+        if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
+        {
+            _currentPriority = _priorityQueue[0];
+            _priorityQueue.RemoveAt(0);
+            StartQueue();
+        }
+        else
+        {
+            PublishNow();
+        }
+        return true;
+    }
+
+    int ReservedCredits
+    {
+        get
+        {
+            var reserved = _currentPriority is { Charged: false } ? _currentPriority.Cost : 0;
+            reserved += _priorityQueue.Where(item => !item.Charged).Sum(item => item.Cost);
+            var firstPending = Math.Max(0, _queuePos);
+            for (var i = firstPending; i < _queue.Count; i++)
+                if (!_queue[i].Charged)
+                    reserved += _queue[i].Cost;
+            return reserved;
+        }
+    }
+
+    int AvailableCredits => Math.Max(0, _credits - ReservedCredits);
+
+    QueueItem? CurrentItem => _currentPriority ??
+        (_queuePos >= 0 && _queuePos < _queue.Count ? _queue[_queuePos] : null);
+
+    QueueItem? NextItem => _priorityQueue.Count > 0
+        ? _priorityQueue[0]
+        : (_queuePos + 1 >= 0 && _queuePos + 1 < _queue.Count ? _queue[_queuePos + 1] : null);
+
+    void StartQueue()
+    {
+        var current = CurrentItem;
+        if (current == null)
+            return;
+
+        if (current.Track.IsVideo)
+        {
+            if (!TryShowVideoOutput())
+            {
+                _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+                PublishNow();
+                return;
+            }
+        }
+        else
+        {
+            HideVideoOutput();
+        }
+
+        _startingQueueItem = current;
+        _error = _audio.Play(current.Track);
+        if (_error != null)
+            _startingQueueItem = null;
+
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        PublishNow();
+    }
+
+
+    static bool HasSecondaryScreen() =>
+        Screen.AllScreens.Any(screen => !screen.Primary);
+
+    bool TryShowVideoOutput()
+    {
+        var secondary = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
+        if (secondary == null)
+            return false;
+
+        if (_videoOutput == null || _videoOutput.IsDisposed)
+            _videoOutput = new VideoOutputForm(_audio.MediaPlayer);
+
+        _videoOutput.ShowOnScreen(secondary);
+        return true;
+    }
+
+    void HideVideoOutput()
+    {
+        if (_videoOutput == null)
+            return;
+
+        _videoOutput.DetachMediaPlayer();
+        if (!_videoOutput.IsDisposed)
+        {
+            _videoOutput.Close();
+            _videoOutput.Dispose();
+        }
+        _videoOutput = null;
+    }
+
+    void OnAudioStarted()
+    {
+        var item = _startingQueueItem;
+        if (item == null || item.Charged || IsDisposed)
+            return;
+
+        try
+        {
+            BeginInvoke(() => RegisterStartedQueueItem(item));
+        }
+        catch (InvalidOperationException)
+        {
+            // La ventana puede estar cerrándose.
+        }
+    }
+
+    void RegisterStartedQueueItem(QueueItem item)
+    {
+        if (IsDisposed || item.Charged ||
+            !ReferenceEquals(CurrentItem, item) ||
+            !ReferenceEquals(_startingQueueItem, item))
+            return;
+
+        if (_credits < item.Cost)
+        {
+            _audio.Stop();
+            _startingQueueItem = null;
+            _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {item.Cost}";
+            PublishNow();
+            return;
+        }
+
+        try
+        {
+            var newBalance = _credits - item.Cost;
+            _database.RegisterConsumption(newBalance, item.Category, item.Cost,
+                _settings.PricePerCredit, _settings.BarOwnerPercent,
+                $"{item.Album.Artist} · {item.Album.Title} · {item.Track.Title}");
+            _credits = newBalance;
+            _settings = _settings with { Credits = _credits };
+            item.Charged = true;
+            _startingQueueItem = null;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _audio.Stop();
+            _startingQueueItem = null;
+            _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
+        }
+
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        PublishNow();
+    }
+
+    void OnAudioFinished()
+    {
+        if (IsDisposed)
+            return;
+        try
+        {
+            if (_isRandomPlayback)
+                BeginInvoke(FinishRandomPlayback);
+            else
+                BeginInvoke(AdvanceQueue);
+        }
+        catch (InvalidOperationException)
+        {
+            // The form is closing.
+        }
+    }
+
+    void AdvanceQueue()
+    {
+        if (_currentPriority != null)
+        {
+            _currentPriority = null;
+            if (_priorityQueue.Count > 0)
+            {
+                _currentPriority = _priorityQueue[0];
+                _priorityQueue.RemoveAt(0);
+                StartQueue();
+                return;
+            }
+            _queuePos++;
+        }
+        else if (_priorityQueue.Count > 0)
+        {
+            _currentPriority = _priorityQueue[0];
+            _priorityQueue.RemoveAt(0);
+            StartQueue();
+            return;
+        }
+        else
+        {
+            _queuePos++;
+        }
+
+        if (_queuePos >= 0 && _queuePos < _queue.Count)
+        {
+            StartQueue();
+            return;
+        }
+
+        _queue.Clear();
+        _priorityQueue.Clear();
+        _currentPriority = null;
+        _queuePos = -1;
+        _audio.Stop();
+        HideVideoOutput();
+        _tracks.NowPlaying = null;
+        _tracks.Invalidate();
+        _lastUserActivity = DateTime.UtcNow;
+        PublishNow();
+    }
+
+    void TryStartIdlePlayback()
+    {
+        if (_isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
+            _queue.Count > 0 || _priorityQueue.Count > 0)
+            return;
+        var now = DateTime.UtcNow;
+        if ((now - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
+            return;
+        // Evita recorrer el catálogo 30 veces por segundo si no hay archivos válidos,
+        // pero conserva el tiempo de inactividad para reintentar sin exigir otra espera completa.
+        if ((now - _lastIdleRandomAttempt).TotalSeconds < 10)
+            return;
+        _lastIdleRandomAttempt = now;
+
+        var candidates = _library.Albums
+            .SelectMany(album => album.Tracks.Select(track => new QueueItem { Album = album, Track = track }))
+            // Las pistas demo no tienen FilePath: AudioEngine las reproduce con DemoToneProvider.
+            // Las pistas reales sí deben existir físicamente antes de entrar al sorteo.
+            .Where(item => (item.Track.IsDemo ||
+                    (!string.IsNullOrWhiteSpace(item.Track.FilePath) && File.Exists(item.Track.FilePath))) &&
+                (!item.Track.IsVideo || HasSecondaryScreen()))
+            .ToList();
+
+        if (candidates.Count == 0)
+            return;
+
+        var selected = candidates[Random.Shared.Next(candidates.Count)];
+        if (selected.Track.IsVideo)
+        {
+            if (!TryShowVideoOutput())
+            {
+                _lastUserActivity = DateTime.UtcNow;
+                return;
+            }
+        }
+        else
+        {
+            HideVideoOutput();
+        }
+
+        _isRandomPlayback = true;
+        _randomItem = selected;
+        _startingQueueItem = null;
+        _error = _audio.Play(selected.Track);
+        if (_error != null)
+        {
+            _isRandomPlayback = false;
+            _randomItem = null;
+            HideVideoOutput();
+            _lastUserActivity = DateTime.UtcNow;
+            PublishNow();
+            return;
+        }
+
+        try
+        {
+            _database.RecordRandomPlayback(selected.Track.IsVideo,
+                $"{selected.Album.Artist} · {selected.Album.Title} · {selected.Track.Title}");
+        }
+        catch (Exception ex)
+        {
+            _audio.Stop();
+            _isRandomPlayback = false;
+            _randomItem = null;
+            HideVideoOutput();
+            _error = $"NO SE PUDO REGISTRAR LA REPRODUCCIÓN ALEATORIA · {ex.Message}";
+            _lastUserActivity = DateTime.UtcNow;
+            PublishNow();
+            return;
+        }
+
+        _error = null;
+        PublishNow();
+    }
+
+    void FinishRandomPlayback()
+    {
+        if (!_isRandomPlayback)
+            return;
+        _isRandomPlayback = false;
+        _randomItem = null;
+        HideVideoOutput();
+        _lastUserActivity = DateTime.UtcNow;
+        _tracks.NowPlaying = PlayingTrackIfVisible();
+        _tracks.Invalidate();
+        PublishNow();
+    }
+
+    bool IsQueued(Track track)
+    {
+        if (_priorityQueue.Any(item => ReferenceEquals(item.Track, track)))
+            return true;
+        for (var i = _queuePos + 1; i < _queue.Count; i++)
+        {
+            if (ReferenceEquals(_queue[i].Track, track))
+                return true;
+        }
+        return false;
+    }
+
+    Track? PlayingTrackIfVisible()
+    {
+        var item = CurrentItem;
+        return item != null && SelectedAlbum?.Id == item.Album.Id ? item.Track : null;
+    }
+
+    void PublishNow(float? glow = null)
+    {
+        QueueItem? current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
+        QueueItem? next = NextItem;
+        var duration = current?.Track.Duration ?? TimeSpan.Zero;
+        if (_audio.Length > TimeSpan.Zero)
+            duration = _audio.Length;
+
+        _now.State = new PlaybackView
+        {
+            Title = current?.Track.Title ?? "Silencio",
+            Artist = current?.Track.Artist ?? "Elige un álbum, entra a las pistas y pulsa Enter",
+            Album = current?.Album.Title ?? "",
+            Cover = current?.Album.Cover,
+            Position = current == null ? TimeSpan.Zero : _audio.Position,
+            Duration = duration,
+            Active = current != null && (_audio.IsPlaying || _audio.IsPaused),
+            Paused = _audio.IsPaused,
+            Next = next?.Track.Title ?? "",
+            QueueLeft = _priorityQueue.Count + Math.Max(0, _queue.Count - _queuePos - 1),
+            Demo = current?.Track.IsDemo == true,
+            IsVideo = current?.Track.IsVideo == true,
+            Status = _error ?? "",
+            Phase = _phase,
+            Glow = glow ?? (0.5f + 0.5f * MathF.Sin(_phase)),
+            Credits = _credits
+        };
+        _now.Invalidate();
+    }
+
+    static void DrawNeonText(Graphics graphics, string text, Font font, Color color, RectangleF bounds)
+    {
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+        using (var glow = new SolidBrush(Color.FromArgb(72, color)))
+        {
+            foreach (var (x, y) in new[] { (-1.4f, 0f), (1.4f, 0f), (0f, -1.4f), (0f, 1.4f) })
+                graphics.DrawString(text, font, glow, new RectangleF(bounds.X + x, bounds.Y + y, bounds.Width, bounds.Height), format);
+        }
+        using var core = new SolidBrush(color);
+        graphics.DrawString(text, font, core, bounds, format);
+    }
+
+    static void DrawChromeButton(Graphics graphics, Rectangle bounds, string text, Color color)
+    {
+        if (bounds.Width < 8)
+            return;
+        var rect = new RectangleF(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        Palette.FillRound(graphics, rect, 12, Color.FromArgb(255, 16, 12, 26));
+        Palette.GlowRound(graphics, rect, 12, color, 0.85f, true);
+        using var brush = new SolidBrush(Palette.Ink);
+        graphics.DrawString(text, Palette.BodyBold, brush, rect, Palette.Center);
+    }
+}
