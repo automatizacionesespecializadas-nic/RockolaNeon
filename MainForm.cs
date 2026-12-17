@@ -291,10 +291,17 @@ sealed class MainForm : Form, IMessageFilter
         RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
-        if ((keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
+        var isArrow = key is Keys.Left or Keys.Right or Keys.Up or Keys.Down;
+        if (!isArrow && (keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
             return true;
         switch (key)
         {
+            case Keys.Left:
+            case Keys.Right:
+            case Keys.Up:
+            case Keys.Down:
+                HandleArrowKey(key);
+                return true;
             case Keys.F1:
                 ToggleMode();
                 return true;
