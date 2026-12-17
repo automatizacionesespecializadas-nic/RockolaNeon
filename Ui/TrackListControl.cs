@@ -142,8 +142,8 @@ sealed class TrackListControl : NeonControl
         }
         else
         {
-            DrawFittedText(graphics, Album.Title, Palette.Title, titleBrush, new RectangleF(header.X, header.Y, header.Width, 26));
-            DrawFittedText(graphics, $"{Album.Artist}   ·   {_tracks.Length} PISTAS", Palette.Body, cyan, new RectangleF(header.X, header.Y + 28, header.Width, 22));
+            // El nombre del disco se muestra únicamente dentro de la tarjeta del álbum.
+            DrawFittedText(graphics, $"{Album.Artist}   ·   {_tracks.Length} PISTAS", Palette.Body, cyan, new RectangleF(header.X, header.Y + 14, header.Width, 30));
         }
 
         using var line = new Pen(Color.FromArgb(40, Palette.Cyan), 1f);
