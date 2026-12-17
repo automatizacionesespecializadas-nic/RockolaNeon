@@ -401,7 +401,13 @@ sealed class MainForm : Form, IMessageFilter
     {
         _secretExitPressed.Remove(key);
         if (key is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
-            _lastTrackNavigation = DateTime.UtcNow;
+        {
+            var releasedAt = DateTime.UtcNow;
+            _lastTrackNavigation = releasedAt;
+            // La pausa de rotación debe contarse desde que termina la interacción,
+            // no solo desde la primera pulsación de la flecha.
+            _lastUserActivity = releasedAt;
+        }
 
         if (key != _heldArrow)
             return;
