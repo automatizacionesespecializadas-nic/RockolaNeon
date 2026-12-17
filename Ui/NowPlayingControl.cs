@@ -14,7 +14,13 @@ sealed class NowPlayingControl : NeonControl
         var graphics = e.Graphics;
         Palette.Prepare(graphics);
         graphics.Clear(Palette.Bg);
+
+        // El panel queda completamente despejado mientras no haya una pista
+        // reproduciéndose o pausada; no mostramos textos de estado vacíos.
         var state = State;
+        if (!state.Active)
+            return;
+
         var accent = Palette.Cycle(state.Phase);
         var frame = new RectangleF(1, 1, Width - 3, Height - 3);
         Palette.FillRound(graphics, frame, 22, Color.FromArgb(255, 10, 8, 18));
