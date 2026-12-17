@@ -129,7 +129,8 @@ sealed class TrackListControl : NeonControl
         var accent = Palette.Cycle(Phase + 1.6f);
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
-        Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Magenta, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
+        // El marco del listado conserva su neón visible incluso cuando el foco está en álbumes.
+        Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, accent, 0.75f + 0.25f * MathF.Sin(Phase), true);
 
         using var titleBrush = new SolidBrush(Palette.Ink);
         using var muted = new SolidBrush(Palette.Muted);
