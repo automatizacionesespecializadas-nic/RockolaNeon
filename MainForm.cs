@@ -7,7 +7,6 @@ namespace RockolaNeon;
 
 sealed class MainForm : Form, IMessageFilter
 {
-    const string Letters = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
     const int TrackNavigationPauseSeconds = 5;
 
     LibraryLoad _library;
@@ -18,7 +17,7 @@ sealed class MainForm : Form, IMessageFilter
     readonly TrackListControl _tracks = new();
     VideoOutputForm? _videoOutput;
     readonly NowPlayingControl _now = new();
-    readonly AlphabetCarousel _alphabetCarousel = new();
+    readonly VirtualSearchControl _virtualSearch = new();
     readonly AlbumCarouselControl _albumCarousel = new();
     readonly System.Windows.Forms.Timer _arrowHoldTimer;
     readonly System.Windows.Forms.Timer _secretExitTimer;
@@ -60,7 +59,6 @@ sealed class MainForm : Form, IMessageFilter
     FocusZone _zone = FocusZone.Albums;
     int _albumIndex;
     int _trackIndex;
-    int _letterIndex;
     int _queuePos = -1;
     int _headerH = 88;
     float _phase;
@@ -112,8 +110,27 @@ sealed class MainForm : Form, IMessageFilter
         _audio.Finished += OnAudioFinished;
         _audio.Started += OnAudioStarted;
 
-        _alphabetCarousel.Letters = Letters;
-        _alphabetCarousel.Visible = false;
+        _virtualSearch.SetCatalog(_library.Albums);
+        _virtualSearch.Visible = false;
+        _virtualSearch.CloseRequested += HideOverlay;
+        _virtualSearch.AlbumChosen += album =>
+        {
+            var index = _library.Albums.FindIndex(item => item.Id == album.Id);
+            if (index >= 0) SelectAlbum(index, FocusZone.Albums);
+            HideOverlay();
+        };
+        _virtualSearch.TrackChosen += (album, trackIndex) =>
+        {
+            var index = _library.Albums.FindIndex(item => item.Id == album.Id);
+            if (index >= 0)
+            {
+                SelectAlbum(index, FocusZone.Tracks);
+                _trackIndex = Math.Clamp(trackIndex, 0, Math.Max(0, album.Tracks.Count - 1));
+                BindSelection();
+                HideOverlay();
+                EnqueueSelectedTrack();
+            }
+        };
         _albumCarousel.Visible = false;
         _albumCarousel.AlbumSelected += (_, index) =>
         {
@@ -123,7 +140,7 @@ sealed class MainForm : Form, IMessageFilter
         Controls.Add(_matrix);
         Controls.Add(_tracks);
         Controls.Add(_now);
-        Controls.Add(_alphabetCarousel);
+        Controls.Add(_virtualSearch);
         Controls.Add(_albumCarousel);
 
         // Cualquier clic dentro de las superficies de la rockola interrumpe
@@ -132,7 +149,7 @@ sealed class MainForm : Form, IMessageFilter
         _albumCarousel.MouseDown += (_, _) => RegisterUserActivity();
         _tracks.MouseDown += (_, _) => RegisterUserActivity();
         _now.MouseDown += (_, _) => RegisterUserActivity();
-        _alphabetCarousel.MouseDown += (_, _) => RegisterUserActivity();
+        _virtualSearch.MouseDown += (_, _) => RegisterUserActivity();
 
         _matrix.ItemClicked += (_, index) =>
         {
@@ -183,7 +200,7 @@ sealed class MainForm : Form, IMessageFilter
             if (_heldArrow is Keys.Left or Keys.Right)
             {
                 _longArrowTriggered = true;
-                NudgeLetter(_heldArrow == Keys.Left ? -1 : 1);
+                OpenVirtualSearch();
             }
         };
 
@@ -256,6 +273,12 @@ sealed class MainForm : Form, IMessageFilter
         if (HandleSecretSequenceKey(key))
             return;
 
+        if (_overlay)
+        {
+            _virtualSearch.HandleArrow(key);
+            return;
+        }
+
         if (key is Keys.Left or Keys.Right)
         {
             if (_heldArrow != key)
@@ -286,6 +309,29 @@ sealed class MainForm : Form, IMessageFilter
         RegisterUserActivity();
         var key = keyData & Keys.KeyCode;
         var control = (keyData & Keys.Control) == Keys.Control;
+        if (_overlay)
+        {
+            switch (key)
+            {
+                case Keys.Enter: _virtualSearch.Activate(); return true;
+                case Keys.Escape: HideOverlay(); return true;
+                case Keys.Back: _virtualSearch.Backspace(); return true;
+                case Keys.Space: _virtualSearch.Append(" "); return true;
+                case Keys.A: case Keys.B: case Keys.C: case Keys.D: case Keys.E: case Keys.F:
+                case Keys.G: case Keys.H: case Keys.I: case Keys.J: case Keys.K: case Keys.L:
+                case Keys.M: case Keys.N: case Keys.O: case Keys.P: case Keys.Q: case Keys.R:
+                case Keys.S: case Keys.T: case Keys.U: case Keys.V: case Keys.W: case Keys.X:
+                case Keys.Y: case Keys.Z:
+                    _virtualSearch.Append(key.ToString()); return true;
+                case Keys.D0: case Keys.D1: case Keys.D2: case Keys.D3: case Keys.D4:
+                case Keys.D5: case Keys.D6: case Keys.D7: case Keys.D8: case Keys.D9:
+                    _virtualSearch.Append(((int)key - (int)Keys.D0).ToString()); return true;
+                case Keys.Oemcomma: _virtualSearch.Append(","); return true;
+                case Keys.OemPeriod: _virtualSearch.Append("."); return true;
+                case Keys.OemMinus: _virtualSearch.Append("-"); return true;
+                case Keys.Oemtilde: _virtualSearch.Append("Ñ"); return true;
+            }
+        }
         var isArrow = key is Keys.Left or Keys.Right or Keys.Up or Keys.Down;
         if (!isArrow && (keyData & Keys.Modifiers) == Keys.None && HandleSecretSequenceKey(key))
             return true;
@@ -365,9 +411,6 @@ sealed class MainForm : Form, IMessageFilter
 
         _arrowHoldTimer.Stop();
         // Solo cuando el buscador A-Z está abierto, el toque corto cambia la letra.
-        if (!_longArrowTriggered && _overlay && (key is Keys.Left or Keys.Right))
-            NudgeLetter(key == Keys.Left ? -1 : 1);
-
         _heldArrow = Keys.None;
         _longArrowTriggered = false;
     }
@@ -470,12 +513,13 @@ sealed class MainForm : Form, IMessageFilter
         var rightAvailable = Math.Max(100, _now.Top - top - gap);
         _tracks.Bounds = new Rectangle(rightX, top, rightW, rightAvailable);
 
-        var alphabetW = Math.Min(980, ClientSize.Width - 80);
-        _alphabetCarousel.Bounds = new Rectangle((ClientSize.Width - alphabetW) / 2, (ClientSize.Height - 240) / 2, alphabetW, 240);
+        var searchW = Math.Min(1500, ClientSize.Width - 64);
+        var searchH = Math.Min(920, ClientSize.Height - 64);
+        _virtualSearch.Bounds = new Rectangle((ClientSize.Width - searchW) / 2, (ClientSize.Height - searchH) / 2, searchW, searchH);
         _modeRect = new Rectangle(ClientSize.Width - 390, 18, 230, 42);
         _exitRect = new Rectangle(ClientSize.Width - 140, 18, 108, 42);
         if (_overlay)
-            _alphabetCarousel.BringToFront();
+            _virtualSearch.BringToFront();
         else if (_carouselSkin)
             _albumCarousel.BringToFront();
         Invalidate();
@@ -486,21 +530,18 @@ sealed class MainForm : Form, IMessageFilter
         _phase += 0.075f;
         TryStartIdlePlayback();
         ShuffleIdleAlbums();
-        if (_overlay && (DateTime.UtcNow - _overlaySeen).TotalSeconds >= 2)
-            HideOverlay();
-
-        var glow = 0.5f + 0.5f * MathF.Sin(_phase);
+remove auto close        var glow = 0.5f + 0.5f * MathF.Sin(_phase);
         _matrix.Phase = _phase;
         _matrix.Credits = AvailableCredits;
         _tracks.Phase = _phase;
-        _alphabetCarousel.Phase = _phase;
+        _virtualSearch.Phase = _phase;
         _albumCarousel.Phase = _phase;
         _albumCarousel.Credits = AvailableCredits;
         _matrix.ZoneActive = _zone == FocusZone.Albums;
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         if (_carouselSkin) _albumCarousel.Invalidate(); else _matrix.Invalidate();
         _tracks.Invalidate();
-        if (_alphabetCarousel.Visible) _alphabetCarousel.Invalidate();
+        if (_virtualSearch.Visible) _virtualSearch.Invalidate();
         PublishNow(glow);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
@@ -574,7 +615,7 @@ sealed class MainForm : Form, IMessageFilter
         _carouselSkin = !_carouselSkin;
         _matrix.Visible = !_carouselSkin;
         _albumCarousel.Visible = _carouselSkin;
-        _alphabetCarousel.Visible = false;
+        _virtualSearch.Visible = false;
         _overlay = false;
         BindSelection();
         LayoutChrome();
@@ -586,44 +627,18 @@ sealed class MainForm : Form, IMessageFilter
         Rebuild(jumpToStart: false);
     }
 
-    void NudgeLetter(int direction)
+    void OpenVirtualSearch()
     {
-        if (!_overlay)
-        {
-            var album = SelectedAlbum;
-            var seed = album == null
-                ? '*'
-                : Palette.Initial(_mode == BrowseMode.ByArtist ? album.Artist : album.Title);
-            var found = Letters.IndexOf(seed);
-            _letterIndex = found < 0 ? 0 : found;
-            _overlay = true;
-            _alphabetCarousel.Visible = true;
-            _alphabetCarousel.BringToFront();
-        }
-
-        _letterIndex = (_letterIndex + direction + Letters.Length) % Letters.Length;
-        _overlaySeen = DateTime.UtcNow;
-        Rebuild(jumpToStart: true);
-    }
-
-    void TouchOverlay()
-    {
-        if (_overlay)
-            _overlaySeen = DateTime.UtcNow;
+        if (_overlay) return;
+        _overlay = true;
+        _virtualSearch.Open();
+        _virtualSearch.BringToFront();
     }
 
     void HideOverlay()
     {
         _overlay = false;
-        _alphabetCarousel.Visible = false;
-
-        // Al cerrar el buscador se restaura el catálogo completo y se conserva
-        // el álbum seleccionado siempre que siga existiendo en la lista.
-        if (_letterIndex != 0)
-        {
-            _letterIndex = 0;
-            Rebuild(jumpToStart: false);
-        }
+        _virtualSearch.Visible = false;
 
         if (_carouselSkin)
             _albumCarousel.BringToFront();
@@ -688,7 +703,6 @@ sealed class MainForm : Form, IMessageFilter
                 _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
                 _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
                     .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
-                _letterIndex = 0;
             }
             _settings = maintenance.Settings with { Credits = _credits };
             _database.SaveSettings(_settings);
@@ -754,14 +768,7 @@ sealed class MainForm : Form, IMessageFilter
     {
         var previous = SelectedAlbum;
         var previousTrack = _trackIndex;
-        var letter = Letters[_letterIndex];
         IEnumerable<Album> query = _library.Albums;
-        if (letter != '*')
-        {
-            query = query.Where(album =>
-                Palette.Initial(_mode == BrowseMode.ByArtist ? album.Artist : album.Title) == letter);
-        }
-
         var ordered = _mode == BrowseMode.ByArtist
             ? query.OrderBy(album => album.Artist, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(album => album.Title, StringComparer.CurrentCultureIgnoreCase)
@@ -788,9 +795,7 @@ sealed class MainForm : Form, IMessageFilter
 
         _matrix.SetAlbums(_visible);
         _albumCarousel.SetAlbums(_visible);
-        _alphabetCarousel.Index = _letterIndex;
-        _alphabetCarousel.Caption = _mode == BrowseMode.ByArtist ? "ARTISTAS" : "ÁLBUMES";
-        _alphabetCarousel.Matches = _visible.Count;
+        _virtualSearch.SetCatalog(_library.Albums);
         BindSelection();
     }
 
@@ -811,7 +816,6 @@ sealed class MainForm : Form, IMessageFilter
         _tracks.ZoneActive = _zone == FocusZone.Tracks;
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.EnsureVisible();
-        _alphabetCarousel.Invalidate();
         _albumCarousel.Invalidate();
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
