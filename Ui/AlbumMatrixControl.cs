@@ -168,7 +168,8 @@ sealed class AlbumMatrixControl : NeonControl
         var accent = Palette.Cycle(Phase);
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
-        Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
+        // El marco exterior del contenedor de álbumes permanece encendido aunque el foco esté en las pistas.
+        Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, accent, 0.55f + 0.45f * MathF.Sin(Phase), true);
         DrawNeonLabel(graphics, CompanyName, 26f, Palette.Cyan,
             new RectangleF(14, 8, Width - 28, 46));
         DrawNeonLabel(graphics, VenueName, 15f, Palette.Magenta,
