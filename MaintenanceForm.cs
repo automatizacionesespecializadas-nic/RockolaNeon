@@ -52,6 +52,7 @@ sealed class MaintenanceForm : Form
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
+        _tabs.SelectedIndexChanged += (_, _) => FocusFirstOnSelectedTab();
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
         Controls.Add(_tabs);
@@ -107,13 +108,14 @@ sealed class MaintenanceForm : Form
         _activeTab.Controls.Add(_scanSummary);
 
         _activeTab = _dashboardTab;
-        AddLabel("REPORTE CONTABLE · PERÍODO", 48, 28);
-        ConfigureDate(_reportFrom, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 48, 62);
-        ConfigureDate(_reportTo, DateTime.Today, 300, 62);
-        AddLabel("DESDE", 48, 40);
-        AddLabel("HASTA", 300, 40);
-        var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 550, 58, 250, 50);
+        AddLabel("DASHBOARD FINANCIERO · CONSULTA POR PERÍODO", 40, 22);
+        AddLabel("FECHA INICIAL", 48, 48);
+        ConfigureDate(_reportFrom, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 48, 76);
+        AddLabel("FECHA FINAL", 330, 48);
+        ConfigureDate(_reportTo, DateTime.Today, 330, 76);
+        var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 610, 72, 280, 54);
         report.Click += (_, _) => QueryReport(); _activeTab.Controls.Add(report);
+        report.TabIndex = 2; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
         BuildReportDashboard();
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
@@ -162,35 +164,37 @@ sealed class MaintenanceForm : Form
         picker.Value = value;
         picker.Font = Palette.Body; picker.CalendarMonthBackground = Color.Black;
         picker.CalendarForeColor = Palette.Ink;
-        picker.Bounds = new Rectangle(x, y, 230, 46); picker.TabStop = true; _activeTab.Controls.Add(picker);
+        picker.Bounds = new Rectangle(x, y, 250, 52); picker.Font = Palette.BodyBold;
+        picker.TabStop = true; _activeTab.Controls.Add(picker);
+        picker.GotFocus += (_, _) => picker.CalendarTitleBackColor = Palette.Panel;
     }
 
     void BuildReportDashboard()
     {
-        _reportPanel.Bounds = new Rectangle(32, 126, 1024, 470);
+        _reportPanel.Bounds = new Rectangle(24, 142, 1144, 560);
         _reportPanel.BackColor = Color.Black;
         _reportPanel.Controls.Clear();
         _activeTab.Controls.Add(_reportPanel);
 
         AddReportCard("INGRESOS DEL PERÍODO", "Consulta un período para ver los resultados",
-            Palette.Cyan, 0, 0, 500, 112, "income");
+            Palette.Cyan, 0, 0, 560, 122, "income");
         AddReportCard("DISTRIBUCIÓN DE INGRESOS", "Bar: —   ·   Rockola Neon: —",
-            Palette.Magenta, 524, 0, 500, 112, "split");
+            Palette.Magenta, 584, 0, 560, 122, "split");
 
         AddReportCard("NORMAL · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 0, 132, 500, 104, "normalAudio");
+            Palette.Cyan, 0, 142, 560, 112, "normalAudio");
         AddReportCard("NORMAL · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Cyan, 524, 132, 500, 104, "normalVideo");
+            Palette.Cyan, 584, 142, 560, 112, "normalVideo");
         AddReportCard("VIP · AUDIO", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 0, 256, 500, 104, "vipAudio");
+            Palette.Purple, 0, 272, 560, 112, "vipAudio");
         AddReportCard("VIP · VIDEO / KARAOKE", "0 pistas   ·   0 créditos   ·   C$ 0.00",
-            Palette.Purple, 524, 256, 500, 104, "vipVideo");
+            Palette.Purple, 584, 272, 560, 112, "vipVideo");
 
         var footer = new Label { Name = "reportFooter",
-            Text = "Créditos cargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —   ·   Saldo: —",
-            BackColor = Color.Black, ForeColor = Palette.Muted, Font = Palette.Body,
+            Text = "CRÉDITOS Y ACTIVIDAD\nCargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —\nSaldo inicial: —   →   Saldo final: —",
+            BackColor = Color.FromArgb(8, 8, 12), ForeColor = Palette.Muted, Font = Palette.BodyBold,
             AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
-            Bounds = new Rectangle(4, 382, 1016, 72) };
+            Bounds = new Rectangle(0, 404, 1144, 132), Padding = new Padding(18) };
         _reportPanel.Controls.Add(footer);
     }
 
@@ -200,11 +204,11 @@ sealed class MaintenanceForm : Form
         var card = new Panel { Name = "card_" + key, Bounds = new Rectangle(x, y, width, height),
             BackColor = Color.FromArgb(8, 8, 12), BorderStyle = BorderStyle.FixedSingle };
         var stripe = new Panel { BackColor = accent, Bounds = new Rectangle(0, 0, 4, height) };
-        var title = new Label { Text = heading, BackColor = Color.FromArgb(8, 8, 12), ForeColor = accent, Font = Palette.BodyBold,
-            AutoSize = false, Bounds = new Rectangle(14, 3, width - 26, 14) };
-        var value = new Label { Name = "value_" + key, Text = detail, ForeColor = Palette.Ink,
-            Font = key is "income" or "split" ? Palette.BodyBold : Palette.Small,
-            AutoSize = false, AutoEllipsis = true, Bounds = new Rectangle(14, 18, width - 26, height - 20) };
+        var title = new Label { Text = heading, BackColor = Color.FromArgb(8, 8, 12), ForeColor = accent, Font = Palette.Title,
+            AutoSize = false, Bounds = new Rectangle(18, 8, width - 34, 28) };
+        var value = new Label { Name = "value_" + key, Text = detail, BackColor = Color.FromArgb(8, 8, 12), ForeColor = Palette.Ink,
+            Font = Palette.BodyBold, AutoSize = false, AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(18, 38, width - 34, height - 46) };
         card.Controls.Add(stripe); card.Controls.Add(title); card.Controls.Add(value);
         _reportPanel.Controls.Add(card);
     }
@@ -236,7 +240,7 @@ sealed class MaintenanceForm : Form
             SetReportValue("vipVideo", $"{report.VipVideo.Tracks:N0} pistas   ·   {report.VipVideo.Credits:N0} créditos   ·   C$ {report.VipVideo.Equivalent:N2}");
             var footer = _reportPanel.Controls.Find("reportFooter", true).FirstOrDefault();
             if (footer is not null)
-                footer.Text = $"Período {_reportFrom.Value:dd/MM/yyyy}–{_reportTo.Value:dd/MM/yyyy}   ·   Consumidos: {report.ConsumedCredits:N0} créditos (C$ {report.ConsumedEquivalent:N2})   ·   Aleatorias gratis: {report.RandomPlays:N0}   ·   Saldo: {report.BalanceAtStart:N0} → {report.BalanceAtEnd:N0}";
+                footer.Text = $"CRÉDITOS Y ACTIVIDAD · {_reportFrom.Value:dd/MM/yyyy}–{_reportTo.Value:dd/MM/yyyy}\nCargados: {report.TopUpCredits:N0}   ·   Consumidos: {report.ConsumedCredits:N0} (C$ {report.ConsumedEquivalent:N2})   ·   Aleatorias gratis: {report.RandomPlays:N0}\nSaldo inicial: {report.BalanceAtStart:N0}   →   Saldo final: {report.BalanceAtEnd:N0}";
         }
         catch (Exception ex)
         {
@@ -262,6 +266,9 @@ sealed class MaintenanceForm : Form
         button.ForeColor = accent;
         button.Font = Palette.BodyBold;
         button.TabStop = true;
+        button.FlatAppearance.MouseOverBackColor = Palette.Card;
+        button.GotFocus += (_, _) => button.FlatAppearance.BorderColor = accent;
+        button.LostFocus += (_, _) => button.FlatAppearance.BorderColor = Palette.Muted;
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -279,6 +286,8 @@ sealed class MaintenanceForm : Form
         {
             var focused = FindFocusedControl(this);
             if (focused is NumericUpDown && key is Keys.Up or Keys.Down)
+                return base.ProcessCmdKey(ref msg, keyData);
+            if (focused is DateTimePicker)
                 return base.ProcessCmdKey(ref msg, keyData);
             if (focused is TextBox && key is Keys.Left or Keys.Right)
                 return base.ProcessCmdKey(ref msg, keyData);
@@ -367,6 +376,19 @@ sealed class MaintenanceForm : Form
         if (ranked.Count > 0)
         {
             ranked[0].Control.Focus();
+            return;
+        }
+
+        if (direction == Keys.Right && _tabs.SelectedTab == _configurationTab)
+        {
+            _tabs.SelectedTab = _dashboardTab;
+            FocusFirstOnSelectedTab();
+            return;
+        }
+        if (direction == Keys.Left && _tabs.SelectedTab == _dashboardTab)
+        {
+            _tabs.SelectedTab = _configurationTab;
+            FocusFirstOnSelectedTab();
             return;
         }
 
