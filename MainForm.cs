@@ -502,30 +502,39 @@ sealed class MainForm : Form
 
     void OpenMaintenance()
     {
-        using var maintenance = new MaintenanceForm(_settings, _database);
-        if (maintenance.ShowDialog(this) != DialogResult.OK) return;
-        var imported = maintenance.ImportedLibrary;
-        if (imported != null)
+        _timer.Stop();
+        try
         {
-            try { _database.SyncCatalog(imported.Albums); }
-            catch (Exception ex)
+            using var maintenance = new MaintenanceForm(_settings, _database);
+            if (maintenance.ShowDialog(this) != DialogResult.OK) return;
+            var imported = maintenance.ImportedLibrary;
+            if (imported != null)
             {
-                imported.DisposeCovers();
-                MessageBox.Show(this, $"No se pudo guardar el nuevo catálogo. El anterior se conserva.\\n{ex.Message}",
-                    "Error al guardar catálogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                try { _database.SyncCatalog(imported.Albums); }
+                catch (Exception ex)
+                {
+                    imported.DisposeCovers();
+                    MessageBox.Show(this, $"No se pudo guardar el nuevo catálogo. El anterior se conserva.\\n{ex.Message}",
+                        "Error al guardar catálogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                _library.DisposeCovers(); _library = imported;
+                _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
+                _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
+                    .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
+                _letterIndex = 0;
             }
-            _library.DisposeCovers(); _library = imported;
-            _totalTracks = _library.Albums.Sum(album => album.Tracks.Count);
-            _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
-                .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
-            _letterIndex = 0;
+            _settings = maintenance.Settings with { Credits = _credits };
+            _database.SaveSettings(_settings);
+            _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
+            _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
+            if (imported != null) Rebuild(jumpToStart: true); else BindSelection();
         }
-        _settings = maintenance.Settings with { Credits = _credits };
-        _database.SaveSettings(_settings);
-        _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
-        _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
-        if (imported != null) Rebuild(jumpToStart: true); else BindSelection();
+        finally
+        {
+            _lastUserActivity = DateTime.UtcNow;
+            if (!IsDisposed) _timer.Start();
+        }
     }
 
     void Move(int delta)
