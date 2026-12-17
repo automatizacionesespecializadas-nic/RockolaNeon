@@ -202,8 +202,9 @@ sealed class AlbumCarouselControl : NeonControl
                 Palette.GlowRound(g, rect, 18, Palette.Cyan, 0.7f + 0.3f * MathF.Sin(Phase), true);
 
             var pad = Math.Max(8, w * 0.06f);
-            var labelHeight = selected ? 48f : 40f;
-            var coverSize = Math.Max(1, Math.Min(w - pad * 2 - 18, h - pad * 2 - labelHeight - 10));
+            // El título ya forma parte de la portada; reservamos debajo solo el nombre del artista.
+            var labelHeight = selected ? 24f : 20f;
+            var coverSize = Math.Max(1, Math.Min(w - pad * 2 - 8, h - pad * 2 - labelHeight - 8));
             var cover = new RectangleF(x + (w - coverSize) / 2f, y + pad, coverSize, coverSize);
             using (var path = Palette.Round(cover, 12))
             {
@@ -224,14 +225,10 @@ sealed class AlbumCarouselControl : NeonControl
             using (var pen = new Pen(Color.FromArgb(selected ? 220 : 90, selected ? Palette.Cyan : Palette.Magenta), selected ? 2.5f : 1f))
                 g.DrawPath(pen, outline);
 
-            using var title = new SolidBrush(Palette.Ink);
             using var artist = new SolidBrush(selected ? Palette.Cyan : Palette.Muted);
-            var textY = cover.Bottom + 5;
-            var titleHeight = selected ? 27f : 22f;
-            DrawFittedText(g, _albums[index].Title, selected ? Palette.Title : Palette.BodyBold, title,
-                new RectangleF(x + pad, textY, w - pad * 2, titleHeight));
+            var textY = cover.Bottom + 4;
             DrawFittedText(g, _albums[index].Artist, Palette.Small, artist,
-                new RectangleF(x + pad, textY + titleHeight, w - pad * 2, labelHeight - titleHeight));
+                new RectangleF(x + pad, textY, w - pad * 2, labelHeight));
         }
 
         using var muted = new SolidBrush(Palette.Muted);
