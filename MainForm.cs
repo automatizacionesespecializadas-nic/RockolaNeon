@@ -558,7 +558,9 @@ sealed class MainForm : Form, IMessageFilter
         // Al dejar de navegar, vuelve a girar usando el intervalo configurado.
         var now = DateTime.UtcNow;
         var shuffleSeconds = Math.Clamp(_settings.IdleAlbumShuffleSeconds, 1, 60);
-        if ((now - _lastTrackNavigation).TotalSeconds < TrackNavigationPauseSeconds ||
+        // Cualquier interacción reciente (flechas, buscador, toque o clic) suspende la
+        // rotación. Así el temporizador visual nunca compite con la selección manual.
+        if ((now - _lastUserActivity).TotalSeconds < TrackNavigationPauseSeconds ||
             (now - _lastIdleAlbumShuffle).TotalSeconds < shuffleSeconds)
             return;
 
