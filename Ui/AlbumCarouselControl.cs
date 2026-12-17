@@ -5,7 +5,17 @@ namespace RockolaNeon.Ui;
 sealed class AlbumCarouselControl : NeonControl
 {
     Album[] _albums = [];
-    public int SelectedIndex { get; set; } = -1;
+    int _selectedIndex = -1;
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set
+        {
+            var next = _albums.Length == 0 ? -1 : Math.Clamp(value, 0, _albums.Length - 1);
+            if (_selectedIndex == next) return;
+            _selectedIndex = next; Invalidate();
+        }
+    }
     public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
     public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     public float Phase { get; set; }
@@ -13,8 +23,9 @@ sealed class AlbumCarouselControl : NeonControl
 
     public void SetAlbums(IReadOnlyList<Album> albums)
     {
+        if (_albums.Length == albums.Count && _albums.SequenceEqual(albums)) return;
         _albums = albums.ToArray();
-        SelectedIndex = _albums.Length == 0 ? -1 : Math.Clamp(SelectedIndex, 0, _albums.Length - 1);
+        _selectedIndex = _albums.Length == 0 ? -1 : Math.Clamp(_selectedIndex, 0, _albums.Length - 1);
         Invalidate();
     }
 
