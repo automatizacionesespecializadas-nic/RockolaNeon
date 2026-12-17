@@ -6,6 +6,8 @@ sealed class AlbumMatrixControl : NeonControl
 {
     Album[] _albums = [];
     public int SelectedIndex { get; set; } = -1;
+    public string CompanyName { get; set; } = "ROCKONOLAS UMAÑA";
+    public string VenueName { get; set; } = "BAR: EL MARTIRIO";
     public bool ZoneActive { get; set; } = true;
     public float Phase { get; set; }
     public int HoverIndex { get; private set; } = -1;
@@ -84,6 +86,10 @@ sealed class AlbumMatrixControl : NeonControl
         var frame = new RectangleF(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
         Palette.FillRound(graphics, frame, 22, Palette.Panel);
         Palette.GlowRound(graphics, RectangleF.Inflate(frame, -1, -1), 22, ZoneActive ? accent : Palette.Purple, 0.55f + 0.45f * MathF.Sin(Phase), ZoneActive);
+        using (var company = new SolidBrush(Palette.Ink))
+            graphics.DrawString(CompanyName, Palette.Title, company, new RectangleF(16, 8, Width - 32, 26), Palette.Center);
+        using (var venue = new SolidBrush(Palette.Cyan))
+            graphics.DrawString(VenueName, Palette.SmallBold, venue, new RectangleF(12, Height - 82, Width - 24, 18), Palette.Center);
 
         if (_albums.Length == 0)
         {
@@ -198,9 +204,10 @@ sealed class AlbumMatrixControl : NeonControl
 
     RectangleF CardRect(int slot)
     {
-        var footer = 64f;
+        const float header = 42f;
+        var footer = 100f;
         var gap = Math.Max(14f, Width * 0.018f);
-        var grid = new RectangleF(gap, gap, Width - gap * 2, Height - footer - gap);
+        var grid = new RectangleF(gap, header, Width - gap * 2, Height - footer - header);
         var cardW = (grid.Width - gap) / 2f;
         var cardH = (grid.Height - gap) / 2f;
         var col = slot % 2;
