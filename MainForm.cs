@@ -187,8 +187,6 @@ sealed class MainForm : Form
         _timer = new System.Windows.Forms.Timer { Interval = 33 };
         _timer.Tick += (_, _) => Animate();
         Rebuild(jumpToStart: true);
-        RestorePlaybackSession();
-        _timer.Start();
     }
 
     Album? SelectedAlbum => _albumIndex >= 0 && _albumIndex < _visible.Count ? _visible[_albumIndex] : null;
@@ -199,6 +197,9 @@ sealed class MainForm : Form
         var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
         Bounds = screen.Bounds;
         LayoutChrome();
+        // OnLoad ya tiene un handle válido para los callbacks asíncronos de audio.
+        RestorePlaybackSession();
+        _timer.Start();
     }
 
     protected override void OnResize(EventArgs e)
