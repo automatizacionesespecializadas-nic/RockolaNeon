@@ -830,6 +830,12 @@ sealed class MainForm : Form, IMessageFilter
     void RegisterUserActivity()
     {
         _lastUserActivity = DateTime.UtcNow;
+
+        // La interacción manual termina la presentación aleatoria: la selección
+        // vuelve a quedar visible en el catálogo sin cambiar álbum, pista ni zona.
+        if (_idleAlbumDisplayActive)
+            RestoreIdleAlbumDisplay();
+
         if (!_isRandomPlayback)
             return;
 
