@@ -115,7 +115,9 @@ sealed class MaintenanceForm : Form
         ConfigureDate(_reportTo, DateTime.Today, 330, 76);
         var report = MakeButton("CONSULTAR REPORTE", Palette.Cyan, 610, 72, 280, 54);
         report.Click += (_, _) => QueryReport(); _activeTab.Controls.Add(report);
-        report.TabIndex = 2; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
+        var reset = MakeButton("RESETEAR ESTADÍSTICAS", Palette.Magenta, 910, 72, 258, 54);
+        reset.Click += (_, _) => ResetStatistics(); _activeTab.Controls.Add(reset);
+        report.TabIndex = 2; reset.TabIndex = 3; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
         BuildReportDashboard();
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
@@ -242,7 +244,9 @@ sealed class MaintenanceForm : Form
 
             var report = _database.GetFinanceReport(_reportFrom.Value.Date, _reportTo.Value.Date);
             SetReportValue("income", $"C$ {report.MoneyCollected:N2}   ·   {report.TopUpCredits:N0} créditos cargados");
-            SetReportValue("split", $"Bar  C$ {report.BarShare:N2}     |     Rockola Neon  C$ {report.RockolaShare:N2}");
+            var barPercent = report.MoneyCollected > 0m ? report.BarShare / report.MoneyCollected * 100m : 0m;
+            var rockolaPercent = report.MoneyCollected > 0m ? report.RockolaShare / report.MoneyCollected * 100m : 0m;
+            SetReportValue("split", $"Bar  C$ {report.BarShare:N2} ({barPercent:N1}%)     |     Rockola Neon  C$ {report.RockolaShare:N2} ({rockolaPercent:N1}%)");
             SetReportValue("normalAudio", $"{report.NormalAudio.Tracks:N0} pistas   ·   {report.NormalAudio.Credits:N0} créditos   ·   C$ {report.NormalAudio.Equivalent:N2}");
             SetReportValue("normalVideo", $"{report.NormalVideo.Tracks:N0} pistas   ·   {report.NormalVideo.Credits:N0} créditos   ·   C$ {report.NormalVideo.Equivalent:N2}");
             SetReportValue("vipAudio", $"{report.VipAudio.Tracks:N0} pistas   ·   {report.VipAudio.Credits:N0} créditos   ·   C$ {report.VipAudio.Equivalent:N2}");
@@ -255,6 +259,31 @@ sealed class MaintenanceForm : Form
         {
             MessageBox.Show(this, $"No se pudo consultar el reporte: {ex.Message}", "Error del reporte",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    void ResetStatistics()
+    {
+        var answer = MessageBox.Show(this,
+            "Esta acción eliminará definitivamente el historial estadístico y financiero anterior. " +
+            "Se conservará el saldo actual de créditos y se tomará como nuevo saldo inicial. " +
+            "La configuración y el catálogo no cambiarán. ¿Deseas continuar?",
+            "Confirmar reinicio de estadísticas", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes)
+            return;
+
+        try
+        {
+            _database.ResetStatisticsPreservingCredits();
+            QueryReport();
+            MessageBox.Show(this, "Estadísticas reiniciadas. El saldo actual de créditos se conservó.",
+                "Reinicio completado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"No se pudieron reiniciar las estadísticas: {ex.Message}",
+                "Error al reiniciar", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
