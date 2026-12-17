@@ -346,6 +346,7 @@ sealed class MainForm : Form, IMessageFilter
 
     void ReleaseArrow(Keys key)
     {
+        _secretExitPressed.Remove(key);
         if (key is Keys.Up or Keys.Down or Keys.Left or Keys.Right)
             _lastTrackNavigation = DateTime.UtcNow;
 
