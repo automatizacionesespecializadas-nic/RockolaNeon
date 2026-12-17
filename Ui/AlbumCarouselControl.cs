@@ -154,7 +154,7 @@ sealed class AlbumCarouselControl : NeonControl
         }
 
         const float contentTop = 70f;
-        const float contentBottom = 62f;
+        const float contentBottom = 100f;
         var contentHeight = Math.Max(1f, Height - contentTop - contentBottom);
         var center = Width / 2f;
         var cardW = Math.Min(Width * 0.34f, contentHeight * 0.78f);
