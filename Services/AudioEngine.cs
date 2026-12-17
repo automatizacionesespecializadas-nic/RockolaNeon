@@ -24,10 +24,12 @@ sealed class AudioEngine : IDisposable
         Core.Initialize();
         _libVlc = new LibVLC("--no-video-title-show", "--quiet");
         _mediaPlayer = new MediaPlayer(_libVlc);
+        _mediaPlayer.Playing += OnMediaPlaying;
         _mediaPlayer.EndReached += OnMediaEnded;
     }
 
     public MediaPlayer MediaPlayer => _mediaPlayer;
+    public event Action? Started;
     public event Action? Finished;
 
     public bool IsPlaying
@@ -117,6 +119,8 @@ sealed class AudioEngine : IDisposable
             }
 
             output.Play();
+            if (output.PlaybackState == PlaybackState.Playing)
+                Started?.Invoke();
             return null;
         }
         catch (Exception ex)
@@ -157,6 +161,18 @@ sealed class AudioEngine : IDisposable
     {
         lock (_gate)
             Cleanup();
+    }
+
+    void OnMediaPlaying(object? sender, EventArgs e)
+    {
+        Action? started;
+        lock (_gate)
+        {
+            if (_disposed || _media == null)
+                return;
+            started = Started;
+        }
+        started?.Invoke();
     }
 
     void OnMediaEnded(object? sender, EventArgs e)
@@ -228,6 +244,7 @@ sealed class AudioEngine : IDisposable
                 return;
             _disposed = true;
             Cleanup();
+            _mediaPlayer.Playing -= OnMediaPlaying;
             _mediaPlayer.EndReached -= OnMediaEnded;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
