@@ -229,15 +229,10 @@ sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
-        // Resolver la ventana desde el HWND que realmente recibió la tecla.
-        // ActiveForm no es fiable cuando VLC aloja una ventana nativa de video
-        // o cuando la salida secundaria se muestra sin activación.
-        var targetControl = Control.FromHandle(m.HWnd) ?? Control.FromChildHandle(m.HWnd);
-        var targetForm = targetControl as Form ?? targetControl?.FindForm();
+        // Filtro de la base funcional: aceptar la ventana principal o la salida de video.
+        // No resolver el HWND: VLC puede entregar mensajes desde ventanas nativas sin Control WinForms.
         var activeForm = Form.ActiveForm;
-        var belongsToRockola = targetForm == this || targetForm == _videoOutput ||
-            (targetForm == null && (activeForm == this || activeForm == _videoOutput));
-        if (!Visible || !belongsToRockola ||
+        if (!Visible || (activeForm != this && activeForm != _videoOutput) ||
             m.Msg is not (0x0100 or 0x0101 or 0x0104 or 0x0105))
             return false;
 
