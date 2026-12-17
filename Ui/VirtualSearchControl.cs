@@ -201,11 +201,24 @@ sealed class VirtualSearchControl : NeonControl
         }
         else
         {
-            foreach (var album in _catalog)
-                foreach (var track in album.Tracks)
-                    if (NormalizeSearch(track.Title).Contains(query, StringComparison.Ordinal) ||
+            var matchingTracks = _catalog
+                .SelectMany(album => album.Tracks
+                    .Where(track => NormalizeSearch(track.Title).Contains(query, StringComparison.Ordinal) ||
                         NormalizeSearch(track.Artist).Contains(query, StringComparison.Ordinal))
-                        _results.Add((album, track, track.Title, $"{track.Artist}  ·  {album.Title}"));
+                    .Select(track => (Album: album, Track: track)))
+                .ToList();
+            var matchingAlbums = matchingTracks.Select(item => item.Album)
+                .DistinctBy(album => album.Id)
+                .ToList();
+
+            foreach (var album in matchingAlbums)
+                foreach (var track in album.Tracks)
+                {
+                    var directMatch = matchingTracks.Any(item => item.Album.Id == album.Id &&
+                        ReferenceEquals(item.Track, track));
+                    _results.Add((album, track, directMatch ? $"★ {track.Title}" : track.Title,
+                        $"{track.Artist}  ·  {album.Title}"));
+                }
         }
 
         _results.Sort((a, b) =>
