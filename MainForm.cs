@@ -285,11 +285,13 @@ sealed class MainForm : Form
         for (var i = 0; i < counterValues.Length; i++)
         {
             var item = counterValues[i];
-            var bounds = new RectangleF(countersLeft + i * counterWidth, 5, counterWidth, 68);
+            // Número y etiqueta comparten la misma franja vertical que los botones.
+            var bounds = new RectangleF(countersLeft + i * counterWidth, 18, counterWidth, 42);
+            var valueWidth = Math.Min(bounds.Width * 0.38f, 82f);
+            var labelBounds = new RectangleF(bounds.X + valueWidth, bounds.Y, bounds.Width - valueWidth, bounds.Height);
             DrawNeonText(graphics, item.Item1, counterFont, item.Item3,
-                new RectangleF(bounds.X, bounds.Y + 1, bounds.Width, 39));
-            DrawNeonText(graphics, item.Item2, labelFont, item.Item3,
-                new RectangleF(bounds.X, bounds.Y + 39, bounds.Width, 23));
+                new RectangleF(bounds.X, bounds.Y, valueWidth, bounds.Height));
+            DrawNeonText(graphics, item.Item2, labelFont, item.Item3, labelBounds);
         }
 
         var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
