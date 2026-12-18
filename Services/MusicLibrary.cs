@@ -2,6 +2,8 @@ using RockolaNeon.Models;
 
 namespace RockolaNeon.Services;
 
+sealed record LibraryScanProgress(int FilesFound, int FilesProcessed, int Skipped, string Phase);
+
 static class MusicLibrary
 {
     static readonly string[] AudioExtensions = [".mp3", ".wav", ".flac", ".wma", ".aac", ".m4a", ".ogg", ".opus", ".aiff", ".aif", ".ape", ".ac3", ".dts", ".amr"];
@@ -59,43 +61,61 @@ static class MusicLibrary
         return created;
     }
 
-    public static LibraryLoad ScanFolder(string folder)
+    public static LibraryLoad ScanFolder(string folder, IProgress<LibraryScanProgress>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             throw new DirectoryNotFoundException("La carpeta seleccionada no existe o no está disponible.");
         var root = Path.GetFullPath(folder);
         var skipped = 0;
-        var albums = Scan(root, ref skipped);
+        var albums = Scan(root, ref skipped, progress);
         if (albums.Count == 0 || albums.Sum(album => album.Tracks.Count) == 0)
             throw new InvalidOperationException("No se encontraron archivos de audio o video compatibles. El catálogo actual se conserva.");
         return new LibraryLoad { Albums = albums, Folder = root, IsDemo = false, Skipped = skipped };
     }
 
-    static List<Album> Scan(string root, ref int skipped)
+    static List<Album> Scan(string root, ref int skipped, IProgress<LibraryScanProgress>? progress = null)
     {
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException("La carpeta musical no está disponible.");
         var groups = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
-        var files = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
-            .OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in files)
+        var mediaFiles = new List<string>();
+        var options = new EnumerationOptions
         {
-            var ext = Path.GetExtension(path);
-            if (!AudioExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase) &&
-                !VideoExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
-                continue;
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
 
+        foreach (var file in Directory.EnumerateFiles(root, "*", options))
+        {
+            var extension = Path.GetExtension(file);
+            if (AudioExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ||
+                VideoExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                mediaFiles.Add(file);
+
+            if (mediaFiles.Count % 250 == 0 && mediaFiles.Count > 0)
+                progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Buscando archivos"));
+        }
+
+        progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Procesando etiquetas"));
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var processed = 0;
+        foreach (var path in mediaFiles)
+        {
             try
             {
                 var normalizedPath = Path.GetFullPath(path);
-                if (!seenPaths.Add(normalizedPath)) { skipped++; continue; }
+                if (!seenPaths.Add(normalizedPath)) { skipped++; processed++; continue; }
                 AddFile(root, normalizedPath, groups);
             }
             catch
             {
                 skipped++;
             }
+
+            processed++;
+            if (processed % 20 == 0 || processed == mediaFiles.Count)
+                progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Procesando etiquetas"));
         }
 
         var albums = new List<Album>();
@@ -167,14 +187,19 @@ static class MusicLibrary
         }
 
         var directory = Path.GetDirectoryName(path) ?? root;
-        var albumFolder = NameOrNull(directory, root);
-        var parent = Path.GetDirectoryName(directory);
-        var artistFolder = parent == null ? null : NameOrNull(parent, root);
+        var hierarchy = ResolveArtistAlbum(root, directory);
+        var albumDirectory = hierarchy.AlbumDirectory;
+        // La estructura de carpetas es la fuente principal; las etiquetas solo completan
+        // los datos cuando el archivo está fuera de una jerarquía Artista/Álbum reconocible.
+        if (!string.IsNullOrWhiteSpace(hierarchy.Artist))
+            artist = hierarchy.Artist;
+        else if (string.IsNullOrWhiteSpace(artist))
+            artist = "Artista desconocido";
 
-        if (string.IsNullOrWhiteSpace(artist))
-            artist = artistFolder ?? "Artista desconocido";
-        if (string.IsNullOrWhiteSpace(album))
-            album = albumFolder ?? "Sencillos";
+        if (!string.IsNullOrWhiteSpace(hierarchy.Album))
+            album = hierarchy.Album;
+        else if (string.IsNullOrWhiteSpace(album))
+            album = "Sencillos";
 
         var key = artist.Trim() + "\u001f" + album.Trim();
         if (!groups.TryGetValue(key, out var group))
@@ -185,7 +210,7 @@ static class MusicLibrary
 
         if (group.Year == 0 && year > 0)
             group.Year = year;
-        group.Cover ??= LoadFolderCover(directory) ?? FromBytes(picture);
+        group.Cover ??= LoadFolderCover(albumDirectory) ?? FromBytes(picture);
         group.Tracks.Add(new Track
         {
             Title = title,
@@ -197,6 +222,30 @@ static class MusicLibrary
             IsVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
             DemoSeed = path.GetHashCode()
         });
+    }
+
+    static (string? Artist, string? Album, string AlbumDirectory) ResolveArtistAlbum(string root, string fileDirectory)
+    {
+        var relative = Path.GetRelativePath(root, fileDirectory);
+        var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return (null, null, root);
+
+        static bool IsMediaFolder(string value) => value.Trim().ToLowerInvariant() is
+            "audio" or "canciones" or "cancion" or "songs" or "music" or "musica" or "música" or
+            "video" or "videos" or "karaoke" or "fotos" or "imagenes" or "imágenes" or "covers" or "portadas";
+
+        if (parts.Length >= 2 && IsMediaFolder(parts[1]))
+            return (new DirectoryInfo(root).Name, parts[0], Path.Combine(root, parts[0]));
+
+        if (parts.Length >= 2)
+        {
+            var albumDirectory = Path.Combine(root, parts[0], parts[1]);
+            return (parts[0], parts[1], albumDirectory);
+        }
+
+        return (new DirectoryInfo(root).Name, parts[0], Path.Combine(root, parts[0]));
     }
 
     static string? NameOrNull(string directory, string root)
