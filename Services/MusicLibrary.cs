@@ -239,8 +239,8 @@ static class MusicLibrary
             return (null, null, root);
 
         static bool IsMediaFolder(string value) => value.Trim().ToLowerInvariant() is
-            "audio" or "canciones" or "cancion" or "songs" or "music" or "musica" or "música" or
-            "video" or "videos" or "karaoke" or "fotos" or "imagenes" or "imágenes" or "covers" or "portadas";
+            "audio" or "audios" or "canciones" or "cancion" or "songs" or "tracks" or "music" or "musica" or "música" or
+            "video" or "videos" or "karaoke" or "karaokes" or "fotos" or "imagenes" or "imágenes" or "covers" or "portadas";
 
         if (parts.Length >= 2 && IsMediaFolder(parts[1]))
             return (new DirectoryInfo(root).Name, parts[0], Path.Combine(root, parts[0]));
