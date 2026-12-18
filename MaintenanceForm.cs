@@ -22,33 +22,35 @@ sealed class MaintenanceForm : Form
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
-    sealed class AccentTabPage : TabPage
+    sealed class AccentTabControl : TabControl
     {
         const int WmPaint = 0x000F;
-        readonly Color _frameAccent;
+        readonly Color[] _tabAccents;
 
-        public AccentTabPage(string text, Color frameAccent) : base(text)
+        public AccentTabControl(params Color[] tabAccents)
         {
-            _frameAccent = frameAccent;
+            _tabAccents = tabAccents;
         }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != WmPaint || !IsHandleCreated) return;
+            if (m.Msg != WmPaint || !IsHandleCreated || TabCount == 0) return;
 
-            var area = ClientRectangle;
-            if (area.Width <= 4 || area.Height <= 4) return;
+            var index = Math.Clamp(SelectedIndex, 0, _tabAccents.Length - 1);
+            var frame = DisplayRectangle;
+            if (frame.Width <= 4 || frame.Height <= 4) return;
+
             using var graphics = Graphics.FromHwnd(Handle);
-            using var pen = new Pen(_frameAccent, 2f);
-            graphics.DrawRectangle(pen, 1, 1, area.Width - 3, area.Height - 3);
+            using var pen = new Pen(_tabAccents[index], 3f);
+            graphics.DrawRectangle(pen, frame.Left, frame.Top, frame.Width - 1, frame.Height - 1);
         }
     }
 
-    readonly TabControl _tabs = new();
-    readonly AccentTabPage _configurationTab = new("CONFIGURACIÓN", Palette.Cyan);
-    readonly AccentTabPage _dashboardTab = new("DASHBOARD", Palette.Magenta);
-    readonly AccentTabPage _soundIntelligenceTab = new("SOUND INTELLIGENCE", Palette.Purple);
+    readonly AccentTabControl _tabs = new(Palette.Cyan, Palette.Magenta, Palette.Purple);
+    readonly TabPage _configurationTab = new() { Text = "CONFIGURACIÓN" };
+    readonly TabPage _dashboardTab = new() { Text = "DASHBOARD" };
+    readonly TabPage _soundIntelligenceTab = new() { Text = "SOUND INTELLIGENCE" };
     readonly Button _saveButton = new();
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
@@ -82,8 +84,8 @@ sealed class MaintenanceForm : Form
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            _tabs.SelectedTab.Invalidate();
-            _tabs.SelectedTab.Refresh();
+            _tabs.Invalidate();
+            _tabs.Update();
             FocusFirstOnSelectedTab();
         };
         _configurationTab.AutoScroll = true;
