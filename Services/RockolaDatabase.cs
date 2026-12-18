@@ -36,34 +36,37 @@ sealed record FinanceReport(
 
 sealed class RockolaDatabase
 {
-    readonly string _connectionString;
+    static string DatabaseFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RockolaNeon");
+
+    public static string SharedDatabasePath => Path.Combine(DatabaseFolder, "rockolaneon.db");
     public string DatabasePath { get; }
 
     public RockolaDatabase()
     {
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "RockolaNeon");
-        Directory.CreateDirectory(folder);
-        DatabasePath = Path.Combine(folder, "rockolaneon.db");
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
-        }.ToString();
+        Directory.CreateDirectory(DatabaseFolder);
+        DatabasePath = SharedDatabasePath;
         Initialize();
     }
 
-    SqliteConnection Open()
+    internal static SqliteConnection OpenSharedConnection()
     {
-        var connection = new SqliteConnection(_connectionString);
+        Directory.CreateDirectory(DatabaseFolder);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = SharedDatabasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared
+        }.ToString());
         connection.Open();
         using var pragma = connection.CreateCommand();
         pragma.CommandText = "PRAGMA foreign_keys = ON;";
         pragma.ExecuteNonQuery();
         return connection;
     }
+
+    SqliteConnection Open() => OpenSharedConnection();
 
     void Initialize()
     {
@@ -110,6 +113,23 @@ sealed class RockolaDatabase
             );
             CREATE INDEX IF NOT EXISTS IX_LedgerEvents_OccurredAtUtc
                 ON LedgerEvents(OccurredAtUtc);
+
+            CREATE TABLE IF NOT EXISTS SoundProfiles (
+                FilePath TEXT PRIMARY KEY COLLATE NOCASE,
+                FileLength INTEGER NOT NULL,
+                LastWriteUtcTicks INTEGER NOT NULL,
+                DurationMs INTEGER NOT NULL,
+                RmsDbfs REAL NOT NULL,
+                PeakDbfs REAL NOT NULL,
+                GainDb REAL NOT NULL,
+                EqualizerJson TEXT NOT NULL,
+                NormalizeEnabled INTEGER NOT NULL,
+                EqualizerEnabled INTEGER NOT NULL,
+                AnalyzedAtUtc TEXT NOT NULL,
+                AlgorithmVersion INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_SoundProfiles_AnalyzedAtUtc
+                ON SoundProfiles(AnalyzedAtUtc);
             """;
         command.ExecuteNonQuery();
 

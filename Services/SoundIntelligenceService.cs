@@ -16,13 +16,8 @@ sealed class SoundIntelligenceService
     static readonly ConcurrentDictionary<string, SoundIntelligenceProfile> Cache = new(StringComparer.OrdinalIgnoreCase);
     static readonly object InitGate = new();
     static bool _initialized;
-    static string _connectionString = "";
 
     public SoundIntelligenceService() => EnsureInitialized();
-
-    static string DatabasePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "RockolaNeon", "sound-intelligence.db");
 
     static void EnsureInitialized()
     {
@@ -30,44 +25,97 @@ sealed class SoundIntelligenceService
         lock (InitGate)
         {
             if (_initialized) return;
-            var folder = Path.GetDirectoryName(DatabasePath)!;
-            Directory.CreateDirectory(folder);
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                Cache = SqliteCacheMode.Shared
-            }.ToString();
+            _ = new RockolaDatabase();
             using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                CREATE TABLE IF NOT EXISTS SoundProfiles (
-                    FilePath TEXT PRIMARY KEY COLLATE NOCASE,
-                    FileLength INTEGER NOT NULL,
-                    LastWriteUtcTicks INTEGER NOT NULL,
-                    DurationMs INTEGER NOT NULL,
-                    RmsDbfs REAL NOT NULL,
-                    PeakDbfs REAL NOT NULL,
-                    GainDb REAL NOT NULL,
-                    EqualizerJson TEXT NOT NULL,
-                    NormalizeEnabled INTEGER NOT NULL,
-                    EqualizerEnabled INTEGER NOT NULL,
-                    AnalyzedAtUtc TEXT NOT NULL,
-                    AlgorithmVersion INTEGER NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS IX_SoundProfiles_AnalyzedAtUtc
-                    ON SoundProfiles(AnalyzedAtUtc);
-                """;
-            command.ExecuteNonQuery();
+            MigrateLegacyProfiles(connection);
             _initialized = true;
         }
     }
 
-    static SqliteConnection Open()
+    static SqliteConnection Open() => RockolaDatabase.OpenSharedConnection();
+
+    static void MigrateLegacyProfiles(SqliteConnection connection)
     {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
+        var legacyPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RockolaNeon", "sound-intelligence.db");
+        if (!File.Exists(legacyPath)) return;
+
+        using (var marker = connection.CreateCommand())
+        {
+            marker.CommandText = "SELECT Value FROM Settings WHERE Key = 'SoundProfilesLegacyImported';";
+            if (string.Equals(marker.ExecuteScalar() as string, "1", StringComparison.Ordinal))
+                return;
+        }
+
+        var attached = false;
+        var migrationCompleted = false;
+        try
+        {
+            using (var attach = connection.CreateCommand())
+            {
+                attach.CommandText = "ATTACH DATABASE $legacy AS legacy_profiles;";
+                attach.Parameters.AddWithValue("$legacy", legacyPath);
+                attach.ExecuteNonQuery();
+                attached = true;
+            }
+
+            using (var exists = connection.CreateCommand())
+            {
+                exists.CommandText = "SELECT COUNT(*) FROM legacy_profiles.sqlite_master WHERE type='table' AND name='SoundProfiles';";
+                if (Convert.ToInt32(exists.ExecuteScalar()) > 0)
+                {
+                    using var copy = connection.CreateCommand();
+                    copy.CommandText = """
+                        INSERT OR IGNORE INTO main.SoundProfiles
+                        (FilePath, FileLength, LastWriteUtcTicks, DurationMs, RmsDbfs, PeakDbfs,
+                         GainDb, EqualizerJson, NormalizeEnabled, EqualizerEnabled, AnalyzedAtUtc, AlgorithmVersion)
+                        SELECT FilePath, FileLength, LastWriteUtcTicks, DurationMs, RmsDbfs, PeakDbfs,
+                               GainDb, EqualizerJson, NormalizeEnabled, EqualizerEnabled, AnalyzedAtUtc, AlgorithmVersion
+                        FROM legacy_profiles.SoundProfiles;
+                        """;
+                    copy.ExecuteNonQuery();
+                }
+            }
+
+            using (var mark = connection.CreateCommand())
+            {
+                mark.CommandText = """
+                    INSERT INTO Settings(Key, Value) VALUES ('SoundProfilesLegacyImported', '1')
+                    ON CONFLICT(Key) DO UPDATE SET Value = '1';
+                    """;
+                mark.ExecuteNonQuery();
+                migrationCompleted = true;
+            }
+        }
+        catch
+        {
+            // La base principal sigue disponible; el archivo legado se conserva para reintentar.
+        }
+        finally
+        {
+            if (attached)
+            {
+                try
+                {
+                    using var detach = connection.CreateCommand();
+                    detach.CommandText = "DETACH DATABASE legacy_profiles;";
+                    detach.ExecuteNonQuery();
+                }
+                catch { /* La conexión se cerrará al salir. */ }
+            }
+            if (migrationCompleted)
+            {
+                try
+                {
+                    var archivePath = legacyPath + ".migrated.bak";
+                    if (File.Exists(archivePath))
+                        archivePath = legacyPath + "." + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + ".migrated.bak";
+                    File.Move(legacyPath, archivePath);
+                }
+                catch { /* Si no puede archivarse, la base antigua queda intacta y ya no se utiliza. */ }
+            }
+        }
     }
 
     public static void Preload()
