@@ -477,9 +477,9 @@ sealed class MainForm : Form, IMessageFilter
         using var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
         var counterValues = new[]
         {
-            (_totalArtists.ToString("N0"), "ARTISTAS", Palette.Cyan),
-            (_library.Albums.Count.ToString("N0"), "ÁLBUMES", Palette.Magenta),
-            (_totalTracks.ToString("N0"), "CANCIONES", Palette.Green)
+            (_totalArtists.ToString("D4"), "ARTISTAS", Palette.Cyan),
+            (_library.Albums.Count.ToString("D4"), "ÁLBUMES", Palette.Magenta),
+            (_totalTracks.ToString("D5"), "CANCIONES", Palette.Green)
         };
         for (var i = 0; i < counterValues.Length; i++)
         {
@@ -940,7 +940,7 @@ sealed class MainForm : Form, IMessageFilter
         _error = null;
         SavePlaybackSession();
 
-        if (CurrentItem == null)
+        if (CurrentItem == null && !_isRandomPlayback)
         {
             _queuePos = 0;
             StartQueue();
@@ -980,7 +980,7 @@ sealed class MainForm : Form, IMessageFilter
         _error = null;
         SavePlaybackSession();
 
-        if (CurrentItem == null || (!_audio.IsPlaying && !_audio.IsPaused))
+        if (CurrentItem == null && !_isRandomPlayback)
         {
             _currentPriority = _priorityQueue[0];
             _priorityQueue.RemoveAt(0);
@@ -1400,8 +1400,26 @@ sealed class MainForm : Form, IMessageFilter
             return;
         _isRandomPlayback = false;
         _randomItem = null;
-        HideVideoOutput();
         _lastUserActivity = DateTime.UtcNow;
+
+        // Las solicitudes hechas durante la reproducción ambiental esperan
+        // hasta que termine; primero se atiende la cola VIP y luego la normal.
+        if (_priorityQueue.Count > 0)
+        {
+            _currentPriority = _priorityQueue[0];
+            _priorityQueue.RemoveAt(0);
+            StartQueue();
+            return;
+        }
+
+        if (_queue.Count > 0)
+        {
+            _queuePos = 0;
+            StartQueue();
+            return;
+        }
+
+        HideVideoOutput();
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
         PublishNow();
