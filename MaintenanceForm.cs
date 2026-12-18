@@ -75,7 +75,6 @@ sealed class MaintenanceForm : Form
 
         _tabFrame.Bounds = new Rectangle(24, 82, 1192, 774);
         _tabs.Bounds = new Rectangle(4, 4, 1184, 766);
-        _tabs.BorderStyle = BorderStyle.None;
         _tabs.Font = Palette.BodyBold;
         _tabs.SizeMode = TabSizeMode.Fixed;
         _tabs.ItemSize = new Size(220, 50);
