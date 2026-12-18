@@ -1,7 +1,6 @@
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
-using System.Runtime.InteropServices;
 
 namespace RockolaNeon;
 
@@ -31,22 +30,8 @@ sealed class MaintenanceForm : Form
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
 
-    const int TcmSetBkColor = 0x1328;
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, int lParam);
-
-    static int ToColorRef(Color color) => color.R | (color.G << 8) | (color.B << 16);
-
     Color GetTabAccent(TabPage page) => page == _configurationTab ? Palette.Cyan
         : page == _dashboardTab ? Palette.Magenta : Palette.Purple;
-
-    void ApplySelectedTabStripColor()
-    {
-        if (!_tabs.IsHandleCreated) return;
-        var accent = GetTabAccent(_tabs.SelectedTab);
-        SendMessage(_tabs.Handle, TcmSetBkColor, IntPtr.Zero, ToColorRef(accent));
-        _tabs.Invalidate();
-    }
 
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
@@ -77,10 +62,9 @@ sealed class MaintenanceForm : Form
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            ApplySelectedTabStripColor();
+            _tabs.Invalidate();
             FocusFirstOnSelectedTab();
         };
-        _tabs.HandleCreated += (_, _) => ApplySelectedTabStripColor();
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
         Controls.Add(_tabs);
@@ -171,7 +155,7 @@ sealed class MaintenanceForm : Form
         _cancelButton.Text = "CANCELAR"; ConfigureActionButton(_cancelButton, Palette.Magenta, 1064, 878, 152, 58);
         _cancelButton.DialogResult = DialogResult.Cancel; Controls.Add(_cancelButton);
         AcceptButton = _saveButton; CancelButton = _cancelButton;
-        Shown += (_, _) => { ApplySelectedTabStripColor(); _company.Focus(); };
+        Shown += (_, _) => _company.Focus();
     }
 
     void DrawMaintenanceTab(object? sender, DrawItemEventArgs e)
@@ -196,7 +180,7 @@ sealed class MaintenanceForm : Form
         }
         TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text,
             Palette.BodyBold, bounds,
-            selected ? Palette.Cyan : Palette.Muted,
+            selected ? accent : Palette.Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
