@@ -20,67 +20,67 @@ sealed class SoundIntelligenceControl : UserControl
 
     public SoundIntelligenceControl()
     {
-        BackColor = Palette.Bg;
+        BackColor = Color.Black;
         ForeColor = Palette.Ink;
-        AutoScroll = true;
+        AutoScroll = false;
         var heading = MakeLabel("SOUND INTELLIGENCE", 28, 24, 700, 42, 22, Palette.Cyan, true);
         Controls.Add(heading);
         Controls.Add(MakeLabel("ANÁLISIS DE BIBLIOTECA · PERFILES POR ARCHIVO · SIN ALTERAR LOS ORIGINALES",
-            30, 70, 1050, 28, 10, Palette.Muted, true));
+            30, 56, 1050, 24, 10, Palette.Muted, true));
 
-        Controls.Add(MakeLabel("CARPETA RAÍZ DE AUDIO Y VIDEO", 30, 126, 500, 24, 10, Palette.Muted, true));
-        _folder.Bounds = new Rectangle(30, 154, 850, 44);
+        Controls.Add(MakeLabel("CARPETA RAÍZ DE AUDIO Y VIDEO", 30, 96, 500, 22, 10, Palette.Muted, true));
+        _folder.Bounds = new Rectangle(30, 124, 750, 40);
         _folder.ReadOnly = true;
-        _folder.BackColor = Palette.Card;
+        _folder.BackColor = Color.FromArgb(12, 10, 16);
         _folder.ForeColor = Color.White;
         _folder.BorderStyle = BorderStyle.FixedSingle;
         _folder.Font = Palette.Body;
         _folder.TabStop = true;
         Controls.Add(_folder);
 
-        var browse = MakeButton("EXAMINAR", Palette.Cyan, 896, 152, 150, 48);
+        var browse = MakeButton("EXAMINAR", Palette.Cyan, 800, 122, 145, 44);
         browse.Click += (_, _) => BrowseFolder();
         Controls.Add(browse);
-        var count = MakeButton("CONTAR ARCHIVOS", Palette.Magenta, 1058, 152, 160, 48);
+        var count = MakeButton("CONTAR ARCHIVOS", Palette.Magenta, 958, 122, 190, 44);
         count.Click += async (_, _) => await RefreshEstimateAsync();
         Controls.Add(count);
 
         _normalize.Text = "Normalización de volumen";
         _normalize.Checked = true;
-        ConfigureCheck(_normalize, 34, 230);
+        ConfigureCheck(_normalize, 34, 184);
         _equalize.Text = "Ecualización inteligente";
         _equalize.Checked = true;
-        ConfigureCheck(_equalize, 440, 230);
+        ConfigureCheck(_equalize, 440, 184);
 
         _count.Text = "Archivos detectados: —";
         _estimate.Text = "Tiempo estimado: —";
-        StyleInfo(_count, 30, 292, 520, 32, Palette.Cyan);
-        StyleInfo(_estimate, 570, 292, 600, 32, Palette.Magenta);
+        StyleInfo(_count, 30, 238, 500, 30, Palette.Cyan);
+        StyleInfo(_estimate, 570, 238, 578, 30, Palette.Magenta);
 
         _start.Text = "INICIAR ANÁLISIS";
-        ConfigureButton(_start, Palette.Green, 30, 352, 220, 54);
+        ConfigureButton(_start, Palette.Green, 30, 292, 210, 48);
         _start.Click += async (_, _) => await StartAnalysisAsync();
         Controls.Add(_start);
 
         _cancel.Text = "CANCELAR";
-        ConfigureButton(_cancel, Palette.Magenta, 270, 352, 170, 54);
+        ConfigureButton(_cancel, Palette.Magenta, 258, 292, 160, 48);
         _cancel.Enabled = false;
         _cancel.Click += (_, _) => _cancellation?.Cancel();
         Controls.Add(_cancel);
 
-        _progress.Bounds = new Rectangle(30, 430, 1188, 24);
+        _progress.Bounds = new Rectangle(30, 360, 1128, 22);
         _progress.Minimum = 0;
         _progress.Maximum = 100;
         Controls.Add(_progress);
 
         _status.Text = "Selecciona la carpeta y revisa las opciones antes de iniciar.";
-        StyleInfo(_status, 30, 470, 1180, 48, Palette.Ink);
+        StyleInfo(_status, 30, 398, 1128, 42, Palette.Ink);
         _status.Font = Palette.Body;
 
-        Controls.Add(MakeLabel("RESULTADO DEL ANÁLISIS", 30, 552, 600, 26, 11, Palette.Cyan, true));
+        Controls.Add(MakeLabel("RESULTADO DEL ANÁLISIS", 30, 452, 600, 24, 11, Palette.Cyan, true));
         _statistics.Text = "Todavía no se ha ejecutado ningún análisis.";
-        _statistics.Bounds = new Rectangle(30, 586, 1188, 112);
-        _statistics.BackColor = Palette.Card;
+        _statistics.Bounds = new Rectangle(30, 482, 1128, 108);
+        _statistics.BackColor = Color.FromArgb(12, 10, 16);
         _statistics.ForeColor = Palette.Ink;
         _statistics.Font = Palette.Body;
         _statistics.Padding = new Padding(14);
@@ -89,7 +89,7 @@ sealed class SoundIntelligenceControl : UserControl
 
         Controls.Add(MakeLabel(
             "Nota: se analizan las pistas que Windows Media Foundation pueda decodificar. Los formatos sin códec disponible se contabilizan como omitidos. En videos se analiza únicamente el audio decodificable; no se modifica ni se recodifica el archivo.",
-            30, 724, 1180, 62, 9, Palette.Muted, false));
+            30, 608, 1128, 68, 9, Palette.Muted, false));
 
         _folder.Text = MusicLibrary.ResolveFolder();
         HandleCreated += async (_, _) => await RefreshEstimateAsync();
@@ -101,7 +101,7 @@ sealed class SoundIntelligenceControl : UserControl
             Text = text,
             Bounds = new Rectangle(x, y, width, height),
             ForeColor = color,
-            BackColor = Palette.Bg,
+            BackColor = Color.Black,
             Font = Palette.FontOf("Bahnschrift", size, bold ? FontStyle.Bold : FontStyle.Regular),
             AutoEllipsis = true
         };
@@ -110,7 +110,7 @@ sealed class SoundIntelligenceControl : UserControl
     {
         label.Bounds = new Rectangle(x, y, width, height);
         label.ForeColor = color;
-        label.BackColor = Palette.Bg;
+        label.BackColor = Color.Black;
         label.Font = Palette.BodyBold;
         label.AutoEllipsis = true;
         label.TextAlign = ContentAlignment.MiddleLeft;
@@ -121,7 +121,7 @@ sealed class SoundIntelligenceControl : UserControl
     {
         check.Bounds = new Rectangle(x, y, 360, 42);
         check.ForeColor = Palette.Ink;
-        check.BackColor = Palette.Bg;
+        check.BackColor = Color.Black;
         check.Font = Palette.BodyBold;
         check.FlatStyle = FlatStyle.Flat;
         check.FlatAppearance.CheckedBackColor = Palette.Card;
@@ -142,11 +142,11 @@ sealed class SoundIntelligenceControl : UserControl
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = color;
-        button.BackColor = Palette.Card;
+        button.BackColor = Color.FromArgb(12, 10, 16);
         button.ForeColor = color;
         button.Font = Palette.BodyBold;
         button.TabStop = true;
-        button.FlatAppearance.MouseOverBackColor = Palette.Card;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(20, 17, 28);
         button.GotFocus += (_, _) => button.FlatAppearance.BorderColor = color;
         button.LostFocus += (_, _) => button.FlatAppearance.BorderColor = Palette.Muted;
         if (!Controls.Contains(button)) Controls.Add(button);

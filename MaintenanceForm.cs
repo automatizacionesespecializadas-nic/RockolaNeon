@@ -43,7 +43,7 @@ sealed class MaintenanceForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
         ClientSize = new Size(1240, 960);
-        BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
+        BackColor = Color.Black; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
         _tabs.Bounds = new Rectangle(24, 82, 1192, 774);
         _tabs.Font = Palette.BodyBold;
@@ -51,7 +51,7 @@ sealed class MaintenanceForm : Form
         _tabs.ItemSize = new Size(220, 50);
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.Padding = new Point(12, 8);
-        _tabs.BackColor = Palette.Bg;
+        _tabs.BackColor = Color.Black;
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
@@ -61,17 +61,17 @@ sealed class MaintenanceForm : Form
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
         Controls.Add(_tabs);
-        _configurationTab.BackColor = Palette.Bg;
-        _dashboardTab.BackColor = Palette.Bg;
-        _soundIntelligenceTab.BackColor = Palette.Bg;
+        _configurationTab.BackColor = Color.Black;
+        _dashboardTab.BackColor = Color.Black;
+        _soundIntelligenceTab.BackColor = Color.Black;
         _activeTab = _configurationTab;
 
         Controls.Add(new Label { Text = "ROCKOLANEON  /  CENTRO DE CONTROL", Font = Palette.FontOf("Bahnschrift", 22, FontStyle.Bold),
             ForeColor = Palette.Cyan, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
-            BackColor = Palette.Bg, Bounds = new Rectangle(48, 10, 820, 38) });
+            BackColor = Color.Black, Bounds = new Rectangle(48, 10, 820, 38) });
         Controls.Add(new Label { Text = "ADMINISTRACIÓN  ·  CONFIGURACIÓN  ·  INTELIGENCIA DE AUDIO",
             Font = Palette.SmallBold, ForeColor = Palette.Muted, AutoSize = false,
-            BackColor = Palette.Bg, TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = Color.Black, TextAlign = ContentAlignment.MiddleLeft,
             Bounds = new Rectangle(50, 48, 820, 22) });
         var headerAccent = new Panel { BackColor = Palette.Magenta, Bounds = new Rectangle(28, 18, 4, 42) };
         Controls.Add(headerAccent);
@@ -83,43 +83,43 @@ sealed class MaintenanceForm : Form
         AddLabel("Nombre del establecimiento", 48, 150);
         ConfigureText(_venue, settings.VenueName, 48, 176, 724);
 
-        AddLabel("COLA NORMAL · AUDIO", 48, 232);
-        ConfigureNumber(_normalAudioCost, settings.NormalAudioCreditCost, 48, 258);
-        AddLabel("COLA NORMAL · VIDEO / KARAOKE", 430, 232);
-        ConfigureNumber(_normalVideoCost, settings.NormalVideoCreditCost, 430, 258);
-        AddLabel("VIP / PREMIUM · AUDIO", 48, 316);
-        ConfigureNumber(_vipAudioCost, settings.VipAudioCreditCost, 48, 342);
-        AddLabel("VIP / PREMIUM · VIDEO / KARAOKE", 430, 316);
-        ConfigureNumber(_vipVideoCost, settings.VipVideoCreditCost, 430, 342);
+        AddLabel("COLA NORMAL · AUDIO", 48, 214);
+        ConfigureNumber(_normalAudioCost, settings.NormalAudioCreditCost, 48, 236);
+        AddLabel("COLA NORMAL · VIDEO / KARAOKE", 430, 214);
+        ConfigureNumber(_normalVideoCost, settings.NormalVideoCreditCost, 430, 236);
+        AddLabel("VIP / PREMIUM · AUDIO", 48, 292);
+        ConfigureNumber(_vipAudioCost, settings.VipAudioCreditCost, 48, 314);
+        AddLabel("VIP / PREMIUM · VIDEO / KARAOKE", 430, 292);
+        ConfigureNumber(_vipVideoCost, settings.VipVideoCreditCost, 430, 314);
 
-        AddLabel("CONTABILIDAD · CONFIGURACIÓN", 48, 400);
-        AddLabel("PRECIO POR CRÉDITO (C$)", 48, 430);
-        ConfigureDecimal(_pricePerCredit, settings.PricePerCredit, 48, 454, 250, 2, 0.01m, 10000m, 0.25m);
-        AddLabel("PORCENTAJE PARA EL BAR (%)", 430, 430);
-        ConfigureDecimal(_barOwnerPercent, settings.BarOwnerPercent, 430, 454, 250, 1, 0m, 100m, 1m);
-        AddLabel("INICIAR REPRODUCCIÓN ALEATORIA TRAS (MINUTOS)", 48, 506);
+        AddLabel("CONTABILIDAD · CONFIGURACIÓN", 48, 366);
+        AddLabel("PRECIO POR CRÉDITO (C$)", 48, 394);
+        ConfigureDecimal(_pricePerCredit, settings.PricePerCredit, 48, 418, 250, 2, 0.01m, 10000m, 0.25m);
+        AddLabel("PORCENTAJE PARA EL BAR (%)", 430, 394);
+        ConfigureDecimal(_barOwnerPercent, settings.BarOwnerPercent, 430, 418, 250, 1, 0m, 100m, 1m);
+        AddLabel("INICIAR REPRODUCCIÓN ALEATORIA TRAS (MINUTOS)", 48, 464);
         _idleRandomMinutes.Minimum = 1; _idleRandomMinutes.Maximum = 180;
         _idleRandomMinutes.Value = Math.Clamp(settings.IdleRandomMinutes, 1, 180);
         _idleRandomMinutes.Font = Palette.Body; _idleRandomMinutes.BackColor = Palette.Panel;
         _idleRandomMinutes.ForeColor = Palette.Cyan;
-        _idleRandomMinutes.Bounds = new Rectangle(48, 530, 250, 46); _activeTab.Controls.Add(_idleRandomMinutes);
-        AddLabel("CAMBIAR ÁLBUMES ALEATORIOS CADA (SEGUNDOS)", 430, 506);
+        _idleRandomMinutes.Bounds = new Rectangle(48, 488, 250, 42); _activeTab.Controls.Add(_idleRandomMinutes);
+        AddLabel("CAMBIAR ÁLBUMES ALEATORIOS CADA (SEGUNDOS)", 430, 464);
         _idleAlbumShuffleSeconds.Minimum = 1; _idleAlbumShuffleSeconds.Maximum = 60;
         _idleAlbumShuffleSeconds.Value = Math.Clamp(settings.IdleAlbumShuffleSeconds, 1, 60);
         _idleAlbumShuffleSeconds.Font = Palette.Body; _idleAlbumShuffleSeconds.BackColor = Palette.Panel;
         _idleAlbumShuffleSeconds.ForeColor = Palette.Cyan;
-        _idleAlbumShuffleSeconds.Bounds = new Rectangle(430, 530, 250, 46); _activeTab.Controls.Add(_idleAlbumShuffleSeconds);
+        _idleAlbumShuffleSeconds.Bounds = new Rectangle(430, 488, 250, 42); _activeTab.Controls.Add(_idleAlbumShuffleSeconds);
 
-        AddLabel("CARPETA DE MÚSICA · AUDIO / VIDEO / KARAOKE", 48, 580);
+        AddLabel("CARPETA DE MÚSICA · AUDIO / VIDEO / KARAOKE", 48, 540);
         _musicFolder.ReadOnly = true;
-        ConfigureText(_musicFolder, settings.MusicFolderPath, 48, 606, 560);
-        var browse = MakeButton("EXAMINAR", Palette.Cyan, 624, 602, 160, 50);
+        ConfigureText(_musicFolder, settings.MusicFolderPath, 48, 564, 560);
+        var browse = MakeButton("EXAMINAR", Palette.Cyan, 624, 560, 160, 46);
         browse.Click += (_, _) => SelectMusicFolder(); _activeTab.Controls.Add(browse);
-        var process = MakeButton("PROCESAR", Palette.Magenta, 48, 660, 190, 52);
+        var process = MakeButton("PROCESAR", Palette.Magenta, 48, 615, 190, 48);
         process.Click += (_, _) => ProcessMusicFolder(); _activeTab.Controls.Add(process);
         _scanSummary.Text = "Selecciona una carpeta y pulsa PROCESAR para analizar su contenido.";
         _scanSummary.ForeColor = Palette.Muted; _scanSummary.Font = Palette.Small;
-        _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(260, 656, 620, 70);
+        _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(260, 610, 620, 62);
         _activeTab.Controls.Add(_scanSummary);
 
         _activeTab = _dashboardTab;
@@ -134,8 +134,8 @@ sealed class MaintenanceForm : Form
         reset.Click += (_, _) => ResetStatistics(); _activeTab.Controls.Add(reset);
         report.TabIndex = 2; reset.TabIndex = 3; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
         BuildReportDashboard();
-        _soundIntelligenceTab.BackColor = Palette.Bg;
-        _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill, BackColor = Palette.Bg });
+        _soundIntelligenceTab.BackColor = Color.Black;
+        _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill, BackColor = Color.Black });
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
@@ -177,7 +177,7 @@ sealed class MaintenanceForm : Form
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
-    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Palette.Bg,
+    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Color.Black,
         ForeColor = Palette.Muted, Font = Palette.SmallBold, AutoSize = true, Location = new Point(x, y) });
 
     void ConfigureText(TextBox box, string value, int x, int y, int width)
@@ -225,8 +225,8 @@ sealed class MaintenanceForm : Form
 
     void BuildReportDashboard()
     {
-        _reportPanel.Bounds = new Rectangle(24, 142, 1144, 560);
-        _reportPanel.BackColor = Palette.Bg;
+        _reportPanel.Bounds = new Rectangle(24, 136, 1144, 540);
+        _reportPanel.BackColor = Color.Black;
         _reportPanel.Controls.Clear();
         _activeTab.Controls.Add(_reportPanel);
 
