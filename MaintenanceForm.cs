@@ -43,28 +43,41 @@ sealed class MaintenanceForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
         ClientSize = new Size(1240, 960);
-        BackColor = Color.Black; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
+        BackColor = Palette.Bg; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
-        _tabs.Bounds = new Rectangle(24, 76, 1192, 780);
+        _tabs.Bounds = new Rectangle(24, 82, 1192, 774);
         _tabs.Font = Palette.BodyBold;
         _tabs.SizeMode = TabSizeMode.Fixed;
-        _tabs.ItemSize = new Size(220, 46);
-        _tabs.BackColor = Color.Black;
+        _tabs.ItemSize = new Size(220, 50);
+        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _tabs.Padding = new Point(12, 8);
+        _tabs.BackColor = Palette.Bg;
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
+        _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) => FocusFirstOnSelectedTab();
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
         Controls.Add(_tabs);
-        _configurationTab.BackColor = Color.Black;
-        _dashboardTab.BackColor = Color.Black;
+        _configurationTab.BackColor = Palette.Bg;
+        _dashboardTab.BackColor = Palette.Bg;
+        _soundIntelligenceTab.BackColor = Palette.Bg;
         _activeTab = _configurationTab;
 
-        Controls.Add(new Label { Text = "MANTENIMIENTO", Font = Palette.FontOf("Bahnschrift", 25, FontStyle.Bold),
-            ForeColor = Palette.Cyan, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
-            Bounds = new Rectangle(30, 14, 1060, 52) });
+        Controls.Add(new Label { Text = "ROCKOLANEON  /  CENTRO DE CONTROL", Font = Palette.FontOf("Bahnschrift", 22, FontStyle.Bold),
+            ForeColor = Palette.Cyan, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = Palette.Bg, Bounds = new Rectangle(48, 10, 820, 38) });
+        Controls.Add(new Label { Text = "ADMINISTRACIÓN  ·  CONFIGURACIÓN  ·  INTELIGENCIA DE AUDIO",
+            Font = Palette.SmallBold, ForeColor = Palette.Muted, AutoSize = false,
+            BackColor = Palette.Bg, TextAlign = ContentAlignment.MiddleLeft,
+            Bounds = new Rectangle(50, 48, 820, 22) });
+        var headerAccent = new Panel { BackColor = Palette.Magenta, Bounds = new Rectangle(28, 18, 4, 42) };
+        Controls.Add(headerAccent);
+        Controls.Add(new Label { Text = "SISTEMA  •  MANTENIMIENTO", Font = Palette.SmallBold,
+            ForeColor = Palette.Green, BackColor = Palette.Card, TextAlign = ContentAlignment.MiddleCenter,
+            AutoSize = false, Bounds = new Rectangle(930, 24, 270, 32) });
         AddLabel("Nombre de la empresa / operador", 48, 78);
         ConfigureText(_company, settings.CompanyName, 48, 104, 724);
         AddLabel("Nombre del establecimiento", 48, 150);
@@ -121,8 +134,8 @@ sealed class MaintenanceForm : Form
         reset.Click += (_, _) => ResetStatistics(); _activeTab.Controls.Add(reset);
         report.TabIndex = 2; reset.TabIndex = 3; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
         BuildReportDashboard();
-        _soundIntelligenceTab.BackColor = Color.Black;
-        _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill });
+        _soundIntelligenceTab.BackColor = Palette.Bg;
+        _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill, BackColor = Palette.Bg });
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
@@ -138,7 +151,33 @@ sealed class MaintenanceForm : Form
         Shown += (_, _) => _company.Focus();
     }
 
-    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Color.Black,
+    void DrawMaintenanceTab(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _tabs.TabPages.Count) return;
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var bounds = Rectangle.Inflate(e.Bounds, -5, -4);
+        var fill = selected ? Palette.Card : Palette.Panel;
+        var accent = selected ? Palette.Cyan : Palette.Muted;
+        using (var path = Palette.Round(bounds, 9))
+        using (var brush = new SolidBrush(fill))
+        using (var pen = new Pen(Color.FromArgb(selected ? 190 : 65, accent), selected ? 1.6f : 1f))
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.FillPath(brush, path);
+            e.Graphics.DrawPath(pen, path);
+        }
+        if (selected)
+        {
+            using var glow = new SolidBrush(Palette.Cyan);
+            e.Graphics.FillRectangle(glow, bounds.Left + 18, bounds.Bottom - 4, bounds.Width - 36, 2);
+        }
+        TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text,
+            Palette.FontOf("Segoe UI", 10, FontStyle.Bold), bounds,
+            selected ? Palette.Cyan : Palette.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    void AddLabel(string text, int x, int y) => _activeTab.Controls.Add(new Label { Text = text, BackColor = Palette.Bg,
         ForeColor = Palette.Muted, Font = Palette.SmallBold, AutoSize = true, Location = new Point(x, y) });
 
     void ConfigureText(TextBox box, string value, int x, int y, int width)
@@ -187,7 +226,7 @@ sealed class MaintenanceForm : Form
     void BuildReportDashboard()
     {
         _reportPanel.Bounds = new Rectangle(24, 142, 1144, 560);
-        _reportPanel.BackColor = Color.Black;
+        _reportPanel.BackColor = Palette.Bg;
         _reportPanel.Controls.Clear();
         _activeTab.Controls.Add(_reportPanel);
 
@@ -207,7 +246,7 @@ sealed class MaintenanceForm : Form
 
         var footer = new Label { Name = "reportFooter",
             Text = "CRÉDITOS Y ACTIVIDAD\nCargados: —   ·   Consumidos: —   ·   Aleatorias gratis: —\nSaldo inicial: —   →   Saldo final: —",
-            BackColor = Color.FromArgb(8, 8, 12), ForeColor = Palette.Muted, Font = Palette.BodyBold,
+            BackColor = Palette.Card, ForeColor = Palette.Muted, Font = Palette.BodyBold,
             AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
             Bounds = new Rectangle(0, 404, 1144, 132), Padding = new Padding(18) };
         _reportPanel.Controls.Add(footer);
@@ -217,11 +256,11 @@ sealed class MaintenanceForm : Form
         int width, int height, string key)
     {
         var card = new Panel { Name = "card_" + key, Bounds = new Rectangle(x, y, width, height),
-            BackColor = Color.FromArgb(8, 8, 12), BorderStyle = BorderStyle.FixedSingle };
+            BackColor = Palette.Card, BorderStyle = BorderStyle.FixedSingle };
         var stripe = new Panel { BackColor = accent, Bounds = new Rectangle(0, 0, 4, height) };
-        var title = new Label { Text = heading, BackColor = Color.FromArgb(8, 8, 12), ForeColor = accent, Font = Palette.Title,
+        var title = new Label { Text = heading, BackColor = Palette.Card, ForeColor = accent, Font = Palette.Title,
             AutoSize = false, Bounds = new Rectangle(18, 8, width - 34, 28) };
-        var value = new Label { Name = "value_" + key, Text = detail, BackColor = Color.FromArgb(8, 8, 12), ForeColor = Palette.Ink,
+        var value = new Label { Name = "value_" + key, Text = detail, BackColor = Palette.Card, ForeColor = Palette.Ink,
             Font = Palette.BodyBold, AutoSize = false, AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(18, 38, width - 34, height - 46) };
         card.Controls.Add(stripe); card.Controls.Add(title); card.Controls.Add(value);
@@ -308,9 +347,9 @@ sealed class MaintenanceForm : Form
     {
         button.Bounds = new Rectangle(x, y, width, height);
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 2;
+        button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = accent;
-        button.BackColor = Color.Black;
+        button.BackColor = Palette.Card;
         button.ForeColor = accent;
         button.Font = Palette.BodyBold;
         button.TabStop = true;

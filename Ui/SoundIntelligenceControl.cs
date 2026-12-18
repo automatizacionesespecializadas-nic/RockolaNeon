@@ -20,8 +20,8 @@ sealed class SoundIntelligenceControl : UserControl
 
     public SoundIntelligenceControl()
     {
-        BackColor = Color.Black;
-        ForeColor = Color.White;
+        BackColor = Palette.Bg;
+        ForeColor = Palette.Ink;
         AutoScroll = true;
         var heading = MakeLabel("SOUND INTELLIGENCE", 28, 24, 700, 42, 22, Palette.Cyan, true);
         Controls.Add(heading);
@@ -31,7 +31,7 @@ sealed class SoundIntelligenceControl : UserControl
         Controls.Add(MakeLabel("CARPETA RAÍZ DE AUDIO Y VIDEO", 30, 126, 500, 24, 10, Palette.Muted, true));
         _folder.Bounds = new Rectangle(30, 154, 850, 44);
         _folder.ReadOnly = true;
-        _folder.BackColor = Palette.Panel;
+        _folder.BackColor = Palette.Card;
         _folder.ForeColor = Color.White;
         _folder.BorderStyle = BorderStyle.FixedSingle;
         _folder.Font = Palette.Body;
@@ -80,11 +80,11 @@ sealed class SoundIntelligenceControl : UserControl
         Controls.Add(MakeLabel("RESULTADO DEL ANÁLISIS", 30, 552, 600, 26, 11, Palette.Cyan, true));
         _statistics.Text = "Todavía no se ha ejecutado ningún análisis.";
         _statistics.Bounds = new Rectangle(30, 586, 1188, 112);
-        _statistics.BackColor = Palette.Panel;
+        _statistics.BackColor = Palette.Card;
         _statistics.ForeColor = Palette.Ink;
         _statistics.Font = Palette.Body;
         _statistics.Padding = new Padding(14);
-        _statistics.BorderStyle = BorderStyle.FixedSingle;
+        _statistics.BorderStyle = BorderStyle.None;
         Controls.Add(_statistics);
 
         Controls.Add(MakeLabel(
@@ -101,7 +101,7 @@ sealed class SoundIntelligenceControl : UserControl
             Text = text,
             Bounds = new Rectangle(x, y, width, height),
             ForeColor = color,
-            BackColor = Color.Black,
+            BackColor = Palette.Bg,
             Font = Palette.FontOf("Bahnschrift", size, bold ? FontStyle.Bold : FontStyle.Regular),
             AutoEllipsis = true
         };
@@ -110,7 +110,7 @@ sealed class SoundIntelligenceControl : UserControl
     {
         label.Bounds = new Rectangle(x, y, width, height);
         label.ForeColor = color;
-        label.BackColor = Color.Black;
+        label.BackColor = Palette.Bg;
         label.Font = Palette.BodyBold;
         label.AutoEllipsis = true;
         label.TextAlign = ContentAlignment.MiddleLeft;
@@ -121,7 +121,7 @@ sealed class SoundIntelligenceControl : UserControl
     {
         check.Bounds = new Rectangle(x, y, 360, 42);
         check.ForeColor = Palette.Ink;
-        check.BackColor = Color.Black;
+        check.BackColor = Palette.Bg;
         check.Font = Palette.BodyBold;
         check.FlatStyle = FlatStyle.Flat;
         check.FlatAppearance.CheckedBackColor = Palette.Card;
@@ -140,9 +140,9 @@ sealed class SoundIntelligenceControl : UserControl
     {
         button.Bounds = new Rectangle(x, y, width, height);
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 2;
+        button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = color;
-        button.BackColor = Color.Black;
+        button.BackColor = Palette.Card;
         button.ForeColor = color;
         button.Font = Palette.BodyBold;
         button.TabStop = true;
