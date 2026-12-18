@@ -22,34 +22,36 @@ sealed class MaintenanceForm : Form
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
-    sealed class AccentTabControl : TabControl
+    sealed class AccentTabPage : TabPage
     {
         const int WmPaint = 0x000F;
-        public Color AccentColor { get; set; } = Palette.Cyan;
+        readonly Color _frameAccent;
+
+        public AccentTabPage(string text, Color frameAccent) : base(text)
+        {
+            _frameAccent = frameAccent;
+        }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
             if (m.Msg != WmPaint || !IsHandleCreated) return;
 
-            var area = DisplayRectangle;
-            if (area.Width <= 1 || area.Height <= 1) return;
+            var area = ClientRectangle;
+            if (area.Width <= 4 || area.Height <= 4) return;
             using var graphics = Graphics.FromHwnd(Handle);
-            using var pen = new Pen(AccentColor, 2f);
-            graphics.DrawRectangle(pen, area.Left, area.Top, area.Width - 1, area.Height - 1);
+            using var pen = new Pen(_frameAccent, 2f);
+            graphics.DrawRectangle(pen, 1, 1, area.Width - 3, area.Height - 3);
         }
     }
 
-    readonly AccentTabControl _tabs = new();
-    readonly TabPage _configurationTab = new("CONFIGURACIÓN");
-    readonly TabPage _dashboardTab = new("DASHBOARD");
-    readonly TabPage _soundIntelligenceTab = new("SOUND INTELLIGENCE");
+    readonly TabControl _tabs = new();
+    readonly AccentTabPage _configurationTab = new("CONFIGURACIÓN", Palette.Cyan);
+    readonly AccentTabPage _dashboardTab = new("DASHBOARD", Palette.Magenta);
+    readonly AccentTabPage _soundIntelligenceTab = new("SOUND INTELLIGENCE", Palette.Purple);
     readonly Button _saveButton = new();
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
-
-    Color GetTabAccent(TabPage page) => page == _configurationTab ? Palette.Cyan
-        : page == _dashboardTab ? Palette.Magenta : Palette.Purple;
 
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
@@ -78,12 +80,10 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
         _tabs.DrawItem += DrawMaintenanceTab;
-        _tabs.AccentColor = GetTabAccent(_configurationTab);
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            _tabs.AccentColor = GetTabAccent(_tabs.SelectedTab);
-            _tabs.Invalidate();
-            _tabs.Refresh();
+            _tabs.SelectedTab.Invalidate();
+            _tabs.SelectedTab.Refresh();
             FocusFirstOnSelectedTab();
         };
         _configurationTab.AutoScroll = true;
