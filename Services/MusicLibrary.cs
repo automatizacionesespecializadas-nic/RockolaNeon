@@ -211,7 +211,12 @@ static class MusicLibrary
 
         if (group.Year == 0 && year > 0)
             group.Year = year;
-        group.Cover ??= LoadFolderCover(albumDirectory) ?? FromBytes(picture);
+        if (!group.CoverChecked)
+        {
+            group.Cover = LoadFolderCover(albumDirectory);
+            group.CoverChecked = true;
+        }
+        group.Cover ??= FromBytes(picture);
         group.Tracks.Add(new Track
         {
             Title = title,
@@ -284,9 +289,12 @@ static class MusicLibrary
             }
         }
 
-        var photoFolder = Path.Combine(directory, "Fotos");
-        if (Directory.Exists(photoFolder))
+        foreach (var folderName in new[] { "Fotos", "Photos", "Imagenes", "Imágenes", "Images", "Portadas", "Artwork" })
         {
+            var photoFolder = Path.Combine(directory, folderName);
+            if (!Directory.Exists(photoFolder))
+                continue;
+
             foreach (var path in Directory.EnumerateFiles(photoFolder, "*", SearchOption.TopDirectoryOnly)
                          .Where(path => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
             {
@@ -473,6 +481,7 @@ static class MusicLibrary
         public required string Title { get; init; }
         public int Year { get; set; }
         public Image? Cover { get; set; }
+        public bool CoverChecked { get; set; }
         public List<Track> Tracks { get; } = [];
     }
 }
