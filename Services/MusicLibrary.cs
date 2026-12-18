@@ -202,10 +202,15 @@ static class MusicLibrary
         else if (string.IsNullOrWhiteSpace(album))
             album = "Sencillos";
 
-        var key = artist.Trim() + "\u001f" + album.Trim();
+        // El catálogo usa una presentación uniforme, sin alterar nombres físicos del disco.
+        artist = artist.Trim().ToUpperInvariant();
+        album = album.Trim().ToUpperInvariant();
+        title = title.Trim().ToUpperInvariant();
+
+        var key = artist + "\u001f" + album;
         if (!groups.TryGetValue(key, out var group))
         {
-            group = new Group { Artist = artist.Trim(), Title = album.Trim(), Year = year };
+            group = new Group { Artist = artist, Title = album, Year = year };
             groups.Add(key, group);
         }
 
@@ -220,8 +225,8 @@ static class MusicLibrary
         group.Tracks.Add(new Track
         {
             Title = title,
-            Artist = artist.Trim(),
-            AlbumTitle = album.Trim(),
+            Artist = artist,
+            AlbumTitle = album,
             Number = number,
             Duration = duration,
             FilePath = path,
