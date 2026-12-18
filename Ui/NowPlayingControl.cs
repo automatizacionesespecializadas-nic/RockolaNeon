@@ -60,8 +60,10 @@ sealed class NowPlayingControl : NeonControl
         using var muted = new SolidBrush(Palette.Muted);
         using var danger = new SolidBrush(Palette.Danger);
 
-        var kicker = !state.Active ? "LISTO" : state.Paused ? "EN PAUSA" : "REPRODUCIENDO AHORA";
-        if (state.Demo && state.Active)
+        var showingNext = state.ShowNext && !string.IsNullOrWhiteSpace(state.Next);
+        var kicker = showingNext ? "SIGUIENTE REPRODUCCIÓN"
+            : !state.Active ? "LISTO" : state.Paused ? "EN PAUSA" : "REPRODUCIENDO AHORA";
+        if (state.Demo && state.Active && !showingNext)
             kicker += "  ·  MUESTRA";
         graphics.DrawString(kicker, Palette.SmallBold, kickerBrush, new RectangleF(textX, cover.Y - 2, textW * 0.62f, 18), Palette.Ellipsis);
 
@@ -70,14 +72,14 @@ sealed class NowPlayingControl : NeonControl
         using var creditsBrush = new SolidBrush(Palette.Magenta);
         graphics.DrawString($"DISPONIBLES {state.Credits:N0} (+)", Palette.SmallBold, creditsBrush, new RectangleF(textX + textW * 0.70f, cover.Y - 2, textW * 0.30f, 18), Palette.Ellipsis);
 
-        graphics.DrawString(state.Title, Palette.NowTitle, titleBrush, new RectangleF(textX, cover.Y + 18, textW, 32), Palette.Ellipsis);
-        var detail = state.Artist;
-        graphics.DrawString(detail, Palette.Body, artistBrush, new RectangleF(textX, cover.Y + 50, textW, 22), Palette.Ellipsis);
+        var displayTitle = showingNext ? state.Next : state.Title;
+        var displayArtist = showingNext ? state.NextArtist : state.Artist;
+        graphics.DrawString(displayTitle, Palette.NowTitle, titleBrush, new RectangleF(textX, cover.Y + 18, textW, 32), Palette.Ellipsis);
+        DrawArtistLine(graphics, displayArtist, artistBrush,
+            new RectangleF(textX, cover.Y + 50, textW, 24));
 
         if (!string.IsNullOrEmpty(state.Status))
-            graphics.DrawString(state.Status, Palette.Small, danger, new RectangleF(textX, cover.Y + 72, textW, 18), Palette.Ellipsis);
-        else if (!string.IsNullOrEmpty(state.Next))
-            graphics.DrawString("Siguiente   " + state.Next, Palette.Small, muted, new RectangleF(textX, cover.Y + 72, textW, 18), Palette.Ellipsis);
+            graphics.DrawString(state.Status, Palette.Small, danger, new RectangleF(textX, cover.Y + 76, textW, 18), Palette.Ellipsis);
 
         var bar = new RectangleF(textX, Height - 36, textW, 8);
         DrawProgress(graphics, bar, state, accent);
@@ -85,6 +87,28 @@ sealed class NowPlayingControl : NeonControl
         var total = Track.Format(state.Duration);
         var totalSize = graphics.MeasureString(total, Palette.Mono);
         graphics.DrawString(total, Palette.Mono, muted, bar.Right - totalSize.Width, Height - 26);
+    }
+
+    static void DrawArtistLine(Graphics graphics, string text, Brush brush, RectangleF bounds)
+    {
+        var size = Palette.BodyBold.Size;
+        Font? fitted = null;
+        try
+        {
+            while (size >= 10f)
+            {
+                fitted?.Dispose();
+                fitted = new Font(Palette.BodyBold.FontFamily, size, FontStyle.Bold, GraphicsUnit.Point);
+                if (graphics.MeasureString(text, fitted).Width <= bounds.Width)
+                    break;
+                size -= 1f;
+            }
+            graphics.DrawString(text, fitted ?? Palette.BodyBold, brush, bounds, Palette.Ellipsis);
+        }
+        finally
+        {
+            fitted?.Dispose();
+        }
     }
 
     static void DrawMeter(Graphics graphics, RectangleF bounds, PlaybackView state)
