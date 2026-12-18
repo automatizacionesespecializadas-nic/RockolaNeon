@@ -456,6 +456,8 @@ sealed class RockolaDatabase
         WriteSetting(connection, "Credits", Math.Max(0, credits).ToString());
     }
 
+    public void ClearCatalog() => SyncCatalog(Array.Empty<Album>());
+
     public void SyncCatalog(IReadOnlyList<Album> albums)
     {
         using var connection = Open();
@@ -468,39 +470,54 @@ sealed class RockolaDatabase
             clear.ExecuteNonQuery();
         }
 
+        using var insertAlbum = connection.CreateCommand();
+        insertAlbum.Transaction = transaction;
+        insertAlbum.CommandText = """
+            INSERT INTO Albums(Id, Title, Artist, Year, IsDemo)
+            VALUES ($id, $title, $artist, $year, $demo);
+            """;
+        insertAlbum.Parameters.Add("$id", SqliteType.Integer);
+        insertAlbum.Parameters.Add("$title", SqliteType.Text);
+        insertAlbum.Parameters.Add("$artist", SqliteType.Text);
+        insertAlbum.Parameters.Add("$year", SqliteType.Integer);
+        insertAlbum.Parameters.Add("$demo", SqliteType.Integer);
+        insertAlbum.Prepare();
+
+        using var insertTrack = connection.CreateCommand();
+        insertTrack.Transaction = transaction;
+        insertTrack.CommandText = """
+            INSERT INTO Tracks(AlbumId, Title, Artist, AlbumTitle, TrackNumber, DurationMs, FilePath, IsVideo)
+            VALUES ($albumId, $title, $artist, $albumTitle, $number, $duration, $path, $video);
+            """;
+        insertTrack.Parameters.Add("$albumId", SqliteType.Integer);
+        insertTrack.Parameters.Add("$title", SqliteType.Text);
+        insertTrack.Parameters.Add("$artist", SqliteType.Text);
+        insertTrack.Parameters.Add("$albumTitle", SqliteType.Text);
+        insertTrack.Parameters.Add("$number", SqliteType.Integer);
+        insertTrack.Parameters.Add("$duration", SqliteType.Integer);
+        insertTrack.Parameters.Add("$path", SqliteType.Text);
+        insertTrack.Parameters.Add("$video", SqliteType.Integer);
+        insertTrack.Prepare();
+
         foreach (var album in albums)
         {
-            using (var insertAlbum = connection.CreateCommand())
-            {
-                insertAlbum.Transaction = transaction;
-                insertAlbum.CommandText = """
-                    INSERT INTO Albums(Id, Title, Artist, Year, IsDemo)
-                    VALUES ($id, $title, $artist, $year, $demo);
-                    """;
-                insertAlbum.Parameters.AddWithValue("$id", album.Id);
-                insertAlbum.Parameters.AddWithValue("$title", album.Title);
-                insertAlbum.Parameters.AddWithValue("$artist", album.Artist);
-                insertAlbum.Parameters.AddWithValue("$year", album.Year);
-                insertAlbum.Parameters.AddWithValue("$demo", album.IsDemo ? 1 : 0);
-                insertAlbum.ExecuteNonQuery();
-            }
+            insertAlbum.Parameters["$id"].Value = album.Id;
+            insertAlbum.Parameters["$title"].Value = album.Title;
+            insertAlbum.Parameters["$artist"].Value = album.Artist;
+            insertAlbum.Parameters["$year"].Value = album.Year;
+            insertAlbum.Parameters["$demo"].Value = album.IsDemo ? 1 : 0;
+            insertAlbum.ExecuteNonQuery();
 
             foreach (var track in album.Tracks)
             {
-                using var insertTrack = connection.CreateCommand();
-                insertTrack.Transaction = transaction;
-                insertTrack.CommandText = """
-                    INSERT INTO Tracks(AlbumId, Title, Artist, AlbumTitle, TrackNumber, DurationMs, FilePath, IsVideo)
-                    VALUES ($albumId, $title, $artist, $albumTitle, $number, $duration, $path, $video);
-                    """;
-                insertTrack.Parameters.AddWithValue("$albumId", album.Id);
-                insertTrack.Parameters.AddWithValue("$title", track.Title);
-                insertTrack.Parameters.AddWithValue("$artist", track.Artist);
-                insertTrack.Parameters.AddWithValue("$albumTitle", track.AlbumTitle);
-                insertTrack.Parameters.AddWithValue("$number", track.Number);
-                insertTrack.Parameters.AddWithValue("$duration", (long)track.Duration.TotalMilliseconds);
-                insertTrack.Parameters.AddWithValue("$path", (object?)track.FilePath ?? DBNull.Value);
-                insertTrack.Parameters.AddWithValue("$video", track.IsVideo ? 1 : 0);
+                insertTrack.Parameters["$albumId"].Value = album.Id;
+                insertTrack.Parameters["$title"].Value = track.Title;
+                insertTrack.Parameters["$artist"].Value = track.Artist;
+                insertTrack.Parameters["$albumTitle"].Value = track.AlbumTitle;
+                insertTrack.Parameters["$number"].Value = track.Number;
+                insertTrack.Parameters["$duration"].Value = (long)track.Duration.TotalMilliseconds;
+                insertTrack.Parameters["$path"].Value = (object?)track.FilePath ?? DBNull.Value;
+                insertTrack.Parameters["$video"].Value = track.IsVideo ? 1 : 0;
                 insertTrack.ExecuteNonQuery();
             }
         }
