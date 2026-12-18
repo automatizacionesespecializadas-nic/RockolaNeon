@@ -458,6 +458,8 @@ sealed class RockolaDatabase
 
     public void ClearCatalog() => SyncCatalog(Array.Empty<Album>());
 
+    static string CatalogUpper(string? value) => (value ?? "").Trim().ToUpperInvariant();
+
     public void SyncCatalog(IReadOnlyList<Album> albums)
     {
         using var connection = Open();
@@ -502,8 +504,8 @@ sealed class RockolaDatabase
         foreach (var album in albums)
         {
             insertAlbum.Parameters["$id"].Value = album.Id;
-            insertAlbum.Parameters["$title"].Value = album.Title;
-            insertAlbum.Parameters["$artist"].Value = album.Artist;
+            insertAlbum.Parameters["$title"].Value = CatalogUpper(album.Title);
+            insertAlbum.Parameters["$artist"].Value = CatalogUpper(album.Artist);
             insertAlbum.Parameters["$year"].Value = album.Year;
             insertAlbum.Parameters["$demo"].Value = album.IsDemo ? 1 : 0;
             insertAlbum.ExecuteNonQuery();
@@ -511,9 +513,9 @@ sealed class RockolaDatabase
             foreach (var track in album.Tracks)
             {
                 insertTrack.Parameters["$albumId"].Value = album.Id;
-                insertTrack.Parameters["$title"].Value = track.Title;
-                insertTrack.Parameters["$artist"].Value = track.Artist;
-                insertTrack.Parameters["$albumTitle"].Value = track.AlbumTitle;
+                insertTrack.Parameters["$title"].Value = CatalogUpper(track.Title);
+                insertTrack.Parameters["$artist"].Value = CatalogUpper(track.Artist);
+                insertTrack.Parameters["$albumTitle"].Value = CatalogUpper(track.AlbumTitle);
                 insertTrack.Parameters["$number"].Value = track.Number;
                 insertTrack.Parameters["$duration"].Value = (long)track.Duration.TotalMilliseconds;
                 insertTrack.Parameters["$path"].Value = (object?)track.FilePath ?? DBNull.Value;
