@@ -25,6 +25,7 @@ sealed class MaintenanceForm : Form
     readonly TabControl _tabs = new();
     readonly TabPage _configurationTab = new("CONFIGURACIÓN");
     readonly TabPage _dashboardTab = new("DASHBOARD");
+    readonly TabPage _soundIntelligenceTab = new("SOUND INTELLIGENCE");
     readonly Button _saveButton = new();
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
@@ -52,6 +53,7 @@ sealed class MaintenanceForm : Form
         _tabs.ForeColor = Palette.Cyan;
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
+        _tabs.TabPages.Add(_soundIntelligenceTab);
         _tabs.SelectedIndexChanged += (_, _) => FocusFirstOnSelectedTab();
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
@@ -119,6 +121,8 @@ sealed class MaintenanceForm : Form
         reset.Click += (_, _) => ResetStatistics(); _activeTab.Controls.Add(reset);
         report.TabIndex = 2; reset.TabIndex = 3; _reportFrom.TabIndex = 0; _reportTo.TabIndex = 1;
         BuildReportDashboard();
+        _soundIntelligenceTab.BackColor = Color.Black;
+        _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill });
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,

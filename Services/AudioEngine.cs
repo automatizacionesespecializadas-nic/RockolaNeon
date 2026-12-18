@@ -18,6 +18,7 @@ sealed class AudioEngine : IDisposable
     bool _ended;
     bool _mediaPaused;
     bool _disposed;
+    Equalizer? _activeEqualizer;
 
     public AudioEngine()
     {
@@ -26,6 +27,7 @@ sealed class AudioEngine : IDisposable
         _mediaPlayer = new MediaPlayer(_libVlc);
         _mediaPlayer.Playing += OnMediaPlaying;
         _mediaPlayer.EndReached += OnMediaEnded;
+        _ = Task.Run(SoundIntelligenceService.Preload);
     }
 
     public MediaPlayer MediaPlayer => _mediaPlayer;
@@ -99,7 +101,7 @@ sealed class AudioEngine : IDisposable
                 if (!string.IsNullOrEmpty(track.FilePath) && File.Exists(track.FilePath))
                 {
                     _media = new Media(_libVlc, track.FilePath, FromType.FromPath);
-                    _mediaPlayer.Volume = 90;
+                    ApplySoundProfile(SoundIntelligenceService.GetCachedProfile(track.FilePath));
                     _length = track.Duration;
                     _mediaPlayer.Media = _media;
                     if (!_mediaPlayer.Play())
@@ -204,8 +206,61 @@ sealed class AudioEngine : IDisposable
             finished?.Invoke();
     }
 
+
+    void ApplySoundProfile(SoundIntelligenceProfile? profile)
+    {
+        _mediaPlayer.Volume = 90;
+        if (profile == null) return;
+
+        if (profile.NormalizeEnabled && double.IsFinite(profile.GainDb))
+        {
+            var multiplier = Math.Pow(10.0, Math.Clamp(profile.GainDb, -12.0, 6.0) / 20.0);
+            _mediaPlayer.Volume = Math.Clamp((int)Math.Round(90.0 * multiplier), 0, 200);
+        }
+
+        if (!profile.EqualizerEnabled || profile.EqualizerBands.Length != 10) return;
+        Equalizer? equalizer = null;
+        try
+        {
+            equalizer = new Equalizer();
+            var maxBoost = 0f;
+            for (uint band = 0; band < equalizer.BandCount; band++)
+            {
+                var amp = InterpolateEqualizer(profile.EqualizerBands, equalizer.BandFrequency(band));
+                equalizer.SetAmp(amp, band);
+                maxBoost = Math.Max(maxBoost, amp);
+            }
+            equalizer.SetPreamp(-maxBoost);
+            if (_mediaPlayer.SetEqualizer(equalizer))
+            {
+                _activeEqualizer = equalizer;
+                equalizer = null;
+            }
+        }
+        catch { /* Si el EQ falla, la pista continúa con su audio normalizado. */ }
+        finally { equalizer?.Dispose(); }
+    }
+
+    static float InterpolateEqualizer(float[] bands, float frequency)
+    {
+        ReadOnlySpan<float> centers = [60f, 170f, 310f, 600f, 1000f, 3000f, 6000f, 12000f, 14000f, 16000f];
+        if (frequency <= centers[0]) return Math.Clamp(bands[0], -3f, 3f);
+        if (frequency >= centers[^1]) return Math.Clamp(bands[^1], -3f, 3f);
+        for (var i = 0; i < centers.Length - 1; i++)
+        {
+            if (frequency > centers[i + 1]) continue;
+            var position = (Math.Log(frequency) - Math.Log(centers[i])) /
+                           (Math.Log(centers[i + 1]) - Math.Log(centers[i]));
+            return Math.Clamp((float)(bands[i] + (bands[i + 1] - bands[i]) * position), -3f, 3f);
+        }
+        return 0f;
+    }
+
     void Cleanup()
     {
+        try { _mediaPlayer.UnsetEqualizer(); } catch { /* LibVLC puede estar cerrándose. */ }
+        _activeEqualizer?.Dispose();
+        _activeEqualizer = null;
         var output = _output;
         _output = null;
         if (output != null)
