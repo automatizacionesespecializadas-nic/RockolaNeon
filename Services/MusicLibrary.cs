@@ -247,8 +247,10 @@ static class MusicLibrary
             "audio" or "audios" or "canciones" or "cancion" or "songs" or "tracks" or "music" or "musica" or "música" or
             "video" or "videos" or "karaoke" or "karaokes" or "fotos" or "imagenes" or "imágenes" or "covers" or "portadas";
 
+        // ROOT es únicamente el contenedor seleccionado. Si dentro hay un artista
+        // y luego una carpeta multimedia, el artista es siempre la primera carpeta.
         if (parts.Length >= 2 && IsMediaFolder(parts[1]))
-            return (new DirectoryInfo(root).Name, parts[0], Path.Combine(root, parts[0]));
+            return (parts[0], "Sencillos", Path.Combine(root, parts[0]));
 
         if (parts.Length >= 2)
         {
@@ -256,7 +258,9 @@ static class MusicLibrary
             return (parts[0], parts[1], albumDirectory);
         }
 
-        return (new DirectoryInfo(root).Name, parts[0], Path.Combine(root, parts[0]));
+        // Si los archivos están directamente dentro de la carpeta del artista,
+        // usar esa carpeta como artista y agruparlos como sencillos.
+        return (parts[0], "Sencillos", Path.Combine(root, parts[0]));
     }
 
     static string? NameOrNull(string directory, string root)
