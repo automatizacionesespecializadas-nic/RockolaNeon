@@ -9,6 +9,7 @@ static class MusicLibrary
     static readonly string[] AudioExtensions = [".mp3", ".wav", ".flac", ".wma", ".aac", ".m4a", ".ogg", ".opus", ".aiff", ".aif", ".ape", ".ac3", ".dts", ".amr"];
     static readonly string[] VideoExtensions = [".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm", ".mpeg", ".mpg", ".ts", ".3gp", ".ogv", ".flv", ".vob", ".m2ts"];
     static readonly string[] CoverNames = ["folder.jpg", "folder.jpeg", "folder.png", "cover.jpg", "cover.jpeg", "cover.png", "front.jpg", "album.jpg", "artwork.jpg"];
+    static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".bmp"];
 
     public static LibraryLoad Load(string? preferredFolder = null)
     {
@@ -259,11 +260,18 @@ static class MusicLibrary
 
     static Image? LoadFolderCover(string directory)
     {
-        foreach (var name in CoverNames)
+        if (!Directory.Exists(directory))
+            return null;
+
+        var candidates = CoverNames.Select(name => Path.Combine(directory, name))
+            .Where(File.Exists)
+            .Concat(Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                .Where(path => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var path in candidates)
         {
-            var path = Path.Combine(directory, name);
-            if (!File.Exists(path))
-                continue;
             try
             {
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -272,7 +280,23 @@ static class MusicLibrary
             }
             catch
             {
-                // Try the next conventional name.
+                // La siguiente imagen puede ser una portada válida.
+            }
+        }
+
+        var photoFolder = Path.Combine(directory, "Fotos");
+        if (Directory.Exists(photoFolder))
+        {
+            foreach (var path in Directory.EnumerateFiles(photoFolder, "*", SearchOption.TopDirectoryOnly)
+                         .Where(path => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var image = Image.FromStream(stream, false, false);
+                    return Scale(image, 800);
+                }
+                catch { }
             }
         }
 
