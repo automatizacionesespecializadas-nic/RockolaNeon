@@ -885,12 +885,6 @@ sealed class MainForm : Form, IMessageFilter
 
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         var track = album.Tracks[_trackIndex];
-        if (track.IsVideo && !HasSecondaryScreen())
-        {
-            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
-            PublishNow();
-            return;
-        }
 
         var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
@@ -908,6 +902,16 @@ sealed class MainForm : Form, IMessageFilter
             track.Title, track.Artist, track.MediaLabel, availableCredits, normalCost, vipCost);
         if (confirmation.ShowDialog(this) != DialogResult.OK)
             return;
+
+        // La modalidad NORMAL/VIP se ofrece para cualquier medio.
+        // Validar la segunda pantalla después de la elección evita bloquear
+        // el diálogo de video/karaoke antes de que el usuario pueda solicitarlo.
+        if (track.IsVideo && !HasSecondaryScreen())
+        {
+            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+            PublishNow();
+            return;
+        }
 
         if (confirmation.IsVip)
             EnqueuePriority(album, track);
