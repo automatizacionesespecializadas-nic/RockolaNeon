@@ -1,6 +1,7 @@
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 using RockolaNeon.Ui;
+using System.Runtime.InteropServices;
 
 namespace RockolaNeon;
 
@@ -30,6 +31,23 @@ sealed class MaintenanceForm : Form
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
 
+    const int TcmSetBkColor = 0x1328;
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, int lParam);
+
+    static int ToColorRef(Color color) => color.R | (color.G << 8) | (color.B << 16);
+
+    Color GetTabAccent(TabPage page) => page == _configurationTab ? Palette.Cyan
+        : page == _dashboardTab ? Palette.Magenta : Palette.Purple;
+
+    void ApplySelectedTabStripColor()
+    {
+        if (!_tabs.IsHandleCreated) return;
+        var accent = GetTabAccent(_tabs.SelectedTab);
+        SendMessage(_tabs.Handle, TcmSetBkColor, IntPtr.Zero, ToColorRef(accent));
+        _tabs.Invalidate();
+    }
+
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
 
@@ -57,7 +75,12 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
         _tabs.DrawItem += DrawMaintenanceTab;
-        _tabs.SelectedIndexChanged += (_, _) => FocusFirstOnSelectedTab();
+        _tabs.SelectedIndexChanged += (_, _) =>
+        {
+            ApplySelectedTabStripColor();
+            FocusFirstOnSelectedTab();
+        };
+        _tabs.HandleCreated += (_, _) => ApplySelectedTabStripColor();
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
         Controls.Add(_tabs);
@@ -148,7 +171,7 @@ sealed class MaintenanceForm : Form
         _cancelButton.Text = "CANCELAR"; ConfigureActionButton(_cancelButton, Palette.Magenta, 1064, 878, 152, 58);
         _cancelButton.DialogResult = DialogResult.Cancel; Controls.Add(_cancelButton);
         AcceptButton = _saveButton; CancelButton = _cancelButton;
-        Shown += (_, _) => _company.Focus();
+        Shown += (_, _) => { ApplySelectedTabStripColor(); _company.Focus(); };
     }
 
     void DrawMaintenanceTab(object? sender, DrawItemEventArgs e)
@@ -157,7 +180,7 @@ sealed class MaintenanceForm : Form
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = Rectangle.Inflate(e.Bounds, -5, -4);
         var fill = selected ? Palette.Card : Palette.Panel;
-        var accent = selected ? Palette.Cyan : Palette.Muted;
+        var accent = selected ? GetTabAccent(_tabs.TabPages[e.Index]) : Palette.Muted;
         using (var path = Palette.Round(bounds, 9))
         using (var brush = new SolidBrush(fill))
         using (var pen = new Pen(Color.FromArgb(selected ? 190 : 65, accent), selected ? 1.6f : 1f))
@@ -168,7 +191,7 @@ sealed class MaintenanceForm : Form
         }
         if (selected)
         {
-            using var glow = new SolidBrush(Palette.Cyan);
+            using var glow = new SolidBrush(accent);
             e.Graphics.FillRectangle(glow, bounds.Left + 18, bounds.Bottom - 4, bounds.Width - 36, 2);
         }
         TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text,
