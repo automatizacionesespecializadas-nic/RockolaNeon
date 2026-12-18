@@ -22,7 +22,25 @@ sealed class MaintenanceForm : Form
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
-    readonly TabControl _tabs = new();
+    sealed class AccentTabControl : TabControl
+    {
+        const int WmPaint = 0x000F;
+        public Color AccentColor { get; set; } = Palette.Cyan;
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != WmPaint || !IsHandleCreated) return;
+
+            var area = DisplayRectangle;
+            if (area.Width <= 1 || area.Height <= 1) return;
+            using var graphics = Graphics.FromHwnd(Handle);
+            using var pen = new Pen(AccentColor, 2f);
+            graphics.DrawRectangle(pen, area.Left, area.Top, area.Width - 1, area.Height - 1);
+        }
+    }
+
+    readonly AccentTabControl _tabs = new();
     readonly TabPage _configurationTab = new("CONFIGURACIÓN");
     readonly TabPage _dashboardTab = new("DASHBOARD");
     readonly TabPage _soundIntelligenceTab = new("SOUND INTELLIGENCE");
@@ -60,9 +78,12 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
         _tabs.DrawItem += DrawMaintenanceTab;
+        _tabs.AccentColor = GetTabAccent(_configurationTab);
         _tabs.SelectedIndexChanged += (_, _) =>
         {
+            _tabs.AccentColor = GetTabAccent(_tabs.SelectedTab);
             _tabs.Invalidate();
+            _tabs.Refresh();
             FocusFirstOnSelectedTab();
         };
         _configurationTab.AutoScroll = true;
@@ -164,23 +185,18 @@ sealed class MaintenanceForm : Form
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = Rectangle.Inflate(e.Bounds, -5, -4);
         var fill = selected ? Palette.Card : Palette.Panel;
-        var accent = selected ? GetTabAccent(_tabs.TabPages[e.Index]) : Palette.Muted;
         using (var path = Palette.Round(bounds, 9))
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(Color.FromArgb(selected ? 190 : 65, accent), selected ? 1.6f : 1f))
+        using (var pen = new Pen(Color.FromArgb(65, Palette.Muted), 1f))
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             e.Graphics.FillPath(brush, path);
             e.Graphics.DrawPath(pen, path);
         }
-        if (selected)
-        {
-            using var glow = new SolidBrush(accent);
-            e.Graphics.FillRectangle(glow, bounds.Left + 18, bounds.Bottom - 4, bounds.Width - 36, 2);
-        }
+
         TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text,
             Palette.BodyBold, bounds,
-            selected ? accent : Palette.Muted,
+            selected ? Palette.Ink : Palette.Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
