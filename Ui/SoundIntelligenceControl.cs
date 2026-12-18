@@ -17,16 +17,18 @@ sealed class SoundIntelligenceControl : UserControl
     readonly Button _cancel = new();
     readonly SoundIntelligenceService _service = new();
     CancellationTokenSource? _cancellation;
+    readonly Color _frameColor = Palette.Cyan;
 
     public SoundIntelligenceControl()
     {
         BackColor = Color.Black;
         ForeColor = Palette.Ink;
         AutoScroll = false;
-        var heading = MakeLabel("SOUND INTELLIGENCE", 28, 24, 700, 42, 22, Palette.Cyan, true);
+        DoubleBuffered = true;
+        var heading = MakeLabel("SOUND INTELLIGENCE", 28, 18, 700, 38, 22, Palette.Cyan, true);
         Controls.Add(heading);
         Controls.Add(MakeLabel("ANÁLISIS DE BIBLIOTECA · PERFILES POR ARCHIVO · SIN ALTERAR LOS ORIGINALES",
-            30, 56, 1050, 24, 10, Palette.Muted, true));
+            30, 62, 1050, 20, 10, Palette.Muted, true));
 
         Controls.Add(MakeLabel("CARPETA RAÍZ DE AUDIO Y VIDEO", 30, 96, 500, 22, 10, Palette.Muted, true));
         _folder.Bounds = new Rectangle(30, 124, 750, 40);
@@ -64,7 +66,7 @@ sealed class SoundIntelligenceControl : UserControl
 
         _cancel.Text = "CANCELAR";
         ConfigureButton(_cancel, Palette.Magenta, 258, 292, 160, 48);
-        _cancel.Enabled = false;
+        SetCancelVisual(false);
         _cancel.Click += (_, _) => _cancellation?.Cancel();
         Controls.Add(_cancel);
 
@@ -152,6 +154,24 @@ sealed class SoundIntelligenceControl : UserControl
         if (!Controls.Contains(button)) Controls.Add(button);
     }
 
+    void SetCancelVisual(bool active)
+    {
+        // Keep the control readable while idle; clicking it without an active token is harmless.
+        _cancel.Enabled = true;
+        _cancel.ForeColor = active ? Palette.Magenta : Color.FromArgb(165, Palette.Magenta);
+        _cancel.FlatAppearance.BorderColor = active ? Palette.Magenta : Color.FromArgb(125, Palette.Magenta);
+        _cancel.BackColor = Color.FromArgb(12, 10, 16);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (Width < 4 || Height < 4) return;
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var pen = new Pen(_frameColor, 2f);
+        e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+    }
+
     void BrowseFolder()
     {
         using var dialog = new FolderBrowserDialog
@@ -224,7 +244,7 @@ sealed class SoundIntelligenceControl : UserControl
 
         _cancellation = new CancellationTokenSource();
         _start.Enabled = false;
-        _cancel.Enabled = true;
+        SetCancelVisual(true);
         _progress.Value = 0;
         var progress = new Progress<SoundAnalysisProgress>(UpdateProgress);
         try
@@ -262,7 +282,7 @@ sealed class SoundIntelligenceControl : UserControl
             if (!IsDisposed)
             {
                 _start.Enabled = true;
-                _cancel.Enabled = false;
+                SetCancelVisual(false);
                 _ = RefreshEstimateAsync();
             }
         }
