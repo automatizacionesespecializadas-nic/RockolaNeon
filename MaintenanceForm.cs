@@ -172,7 +172,7 @@ sealed class MaintenanceForm : Form
             e.Graphics.FillRectangle(glow, bounds.Left + 18, bounds.Bottom - 4, bounds.Width - 36, 2);
         }
         TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text,
-            Palette.FontOf("Segoe UI", 10, FontStyle.Bold), bounds,
+            Palette.BodyBold, bounds,
             selected ? Palette.Cyan : Palette.Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
@@ -335,8 +335,8 @@ sealed class MaintenanceForm : Form
         var button = new Button
         {
             Text = text, Bounds = new Rectangle(x, y, width, height), FlatStyle = FlatStyle.Flat,
-            BackColor = Color.Black, ForeColor = color, Font = Palette.BodyBold, DialogResult = DialogResult.None,
-            TabStop = true, FlatAppearance = { BorderSize = 2, BorderColor = Palette.Muted, MouseOverBackColor = Palette.Card }
+            BackColor = Palette.Card, ForeColor = color, Font = Palette.BodyBold, DialogResult = DialogResult.None,
+            TabStop = true, FlatAppearance = { BorderSize = 1, BorderColor = Palette.Muted, MouseOverBackColor = Palette.Panel }
         };
         button.GotFocus += (_, _) => button.FlatAppearance.BorderColor = color;
         button.LostFocus += (_, _) => button.FlatAppearance.BorderColor = Palette.Muted;
