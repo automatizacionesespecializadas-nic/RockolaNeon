@@ -14,6 +14,9 @@ sealed class MaintenanceForm : Form
     readonly NumericUpDown _vipVideoCost = new();
     readonly TextBox _musicFolder = new();
     readonly Label _scanSummary = new();
+    readonly ProgressBar _scanProgress = new();
+    Button _processMusicButton = null!;
+    Button _clearCatalogButton = null!;
     readonly NumericUpDown _pricePerCredit = new();
     readonly NumericUpDown _barOwnerPercent = new();
     readonly NumericUpDown _idleRandomMinutes = new();
@@ -154,12 +157,23 @@ sealed class MaintenanceForm : Form
         ConfigureText(_musicFolder, settings.MusicFolderPath, 48, 564, 560);
         var browse = MakeButton("EXAMINAR", Palette.Cyan, 624, 560, 160, 46);
         browse.Click += (_, _) => SelectMusicFolder(); _activeTab.Controls.Add(browse);
-        var process = MakeButton("PROCESAR", Palette.Magenta, 48, 615, 190, 48);
-        process.Click += (_, _) => ProcessMusicFolder(); _activeTab.Controls.Add(process);
+        _processMusicButton = MakeButton("PROCESAR", Palette.Magenta, 48, 615, 190, 48);
+        _processMusicButton.Click += async (_, _) => await ProcessMusicFolderAsync();
+        _activeTab.Controls.Add(_processMusicButton);
+
         _scanSummary.Text = "Selecciona una carpeta y pulsa PROCESAR para analizar su contenido.";
         _scanSummary.ForeColor = Palette.Muted; _scanSummary.Font = Palette.Small;
-        _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(260, 610, 620, 62);
+        _scanSummary.AutoSize = false; _scanSummary.Bounds = new Rectangle(260, 610, 620, 58);
         _activeTab.Controls.Add(_scanSummary);
+
+        _scanProgress.Bounds = new Rectangle(260, 676, 620, 14);
+        _scanProgress.Minimum = 0; _scanProgress.Maximum = 100;
+        _scanProgress.Style = ProgressBarStyle.Continuous; _scanProgress.Visible = false;
+        _activeTab.Controls.Add(_scanProgress);
+
+        _clearCatalogButton = MakeButton("LIMPIAR CATÁLOGO", Palette.Magenta, 48, 674, 190, 42);
+        _clearCatalogButton.Click += (_, _) => ClearMusicCatalog();
+        _activeTab.Controls.Add(_clearCatalogButton);
 
         _activeTab = _dashboardTab;
         AddLabel("DASHBOARD FINANCIERO · CONSULTA POR PERÍODO", 40, 22);
@@ -543,25 +557,95 @@ sealed class MaintenanceForm : Form
         _scanSummary.Text = "Carpeta seleccionada. Pulsa PROCESAR para validar e importar el catálogo.";
     }
 
-    void ProcessMusicFolder()
+    async Task ProcessMusicFolderAsync()
     {
+        if (string.IsNullOrWhiteSpace(_musicFolder.Text) || !Directory.Exists(_musicFolder.Text))
+        {
+            MessageBox.Show(this, "Selecciona una carpeta musical válida antes de procesar.",
+                "Carpeta requerida", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         ImportedLibrary?.DisposeCovers();
         ImportedLibrary = null;
+        _processMusicButton.Enabled = false;
+        _clearCatalogButton.Enabled = false;
+        _scanProgress.Value = 0;
+        _scanProgress.Visible = true;
+        _scanSummary.ForeColor = Palette.Muted;
+        _scanSummary.Text = "Buscando archivos multimedia...";
+        var progress = new Progress<LibraryScanProgress>(state =>
+        {
+            var percent = state.FilesFound > 0
+                ? (int)Math.Round(state.FilesProcessed * 100d / state.FilesFound)
+                : 0;
+            _scanProgress.Value = Math.Clamp(percent, 0, 100);
+            _scanSummary.Text = state.Phase == "Buscando archivos"
+                ? $"BUSCANDO · {state.FilesFound:N0} archivos multimedia encontrados..."
+                : $"PROCESANDO · {state.FilesProcessed:N0} de {state.FilesFound:N0} archivos · {state.Skipped:N0} omitidos.";
+        });
+
         try
         {
-            var result = MusicLibrary.ScanFolder(_musicFolder.Text);
-            ImportedLibrary?.DisposeCovers(); ImportedLibrary = result;
+            var result = await Task.Run(() => MusicLibrary.ScanFolder(_musicFolder.Text, progress));
+            ImportedLibrary = result;
             var artists = result.Albums.Select(a => a.Artist.Trim()).Where(a => !string.IsNullOrWhiteSpace(a))
                 .Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
-            var songs = result.Albums.Sum(a => a.Tracks.Count);
+            var tracks = result.Albums.Sum(a => a.Tracks.Count);
+            _scanProgress.Value = 100;
             _scanSummary.ForeColor = Palette.Green;
-            _scanSummary.Text = $"ANÁLISIS COMPLETADO · {artists:N0} artistas · {result.Albums.Count:N0} álbumes · {songs:N0} canciones · {result.Skipped:N0} archivos omitidos.\nEl catálogo anterior se reemplazará únicamente al guardar correctamente.";
+            _scanSummary.Text = $"ANÁLISIS COMPLETADO · {tracks:N0} archivos procesados · {artists:N0} artistas · " +
+                $"{result.Albums.Count:N0} álbumes · {result.Skipped:N0} omitidos.\nEl catálogo anterior se reemplazará al guardar.";
         }
         catch (Exception ex)
         {
             _scanSummary.ForeColor = Color.Orange;
             _scanSummary.Text = $"NO SE IMPORTÓ. El catálogo actual permanece intacto.\n{ex.Message}";
             MessageBox.Show(this, ex.Message, "No se pudo procesar la carpeta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _processMusicButton.Enabled = true;
+            _clearCatalogButton.Enabled = true;
+        }
+    }
+
+    void ClearMusicCatalog()
+    {
+        var answer = MessageBox.Show(this,
+            "Se eliminarán todos los álbumes y pistas registrados en el catálogo. " +
+            "No se borrarán archivos multimedia del disco ni se modificarán la configuración, los créditos, " +
+            "la contabilidad o los perfiles de Sound Intelligence. Esta acción no se puede deshacer.\n\n¿Deseas continuar?",
+            "Confirmar limpieza del catálogo", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes)
+            return;
+
+        try
+        {
+            _database.ClearCatalog();
+            ImportedLibrary?.DisposeCovers();
+            ImportedLibrary = new LibraryLoad
+            {
+                Albums = [],
+                Folder = _musicFolder.Text,
+                IsDemo = false,
+                Skipped = 0
+            };
+            _scanSummary.ForeColor = Palette.Green;
+            _scanSummary.Text = "CATÁLOGO LIMPIADO · La configuración, los créditos y la contabilidad se conservaron.";
+            _scanProgress.Value = 0;
+            _scanProgress.Visible = false;
+            MessageBox.Show(this, "El catálogo quedó vacío. Al cerrar Mantenimiento se actualizará la pantalla principal. " +
+                "Ya puedes volver a seleccionar la carpeta y procesar la biblioteca.",
+                "Catálogo limpiado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"No se pudo limpiar el catálogo. No se completó la operación.\n{ex.Message}",
+                "Error al limpiar catálogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
