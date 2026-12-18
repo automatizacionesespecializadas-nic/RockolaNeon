@@ -45,6 +45,10 @@ sealed class MainForm : Form, IMessageFilter
     DateTime _lastIdleRandomAttempt = DateTime.MinValue;
     int _totalTracks;
     int _totalArtists;
+    QueueItem? _playbackPanelCurrentItem;
+    QueueItem? _playbackPanelNextItem;
+    DateTime _playbackPanelSwitchAt = DateTime.UtcNow.AddSeconds(10);
+    bool _showNextPlaybackPanel;
 
     sealed record PersistedQueueItem(
         string AlbumTitle, string AlbumArtist, string TrackTitle, string TrackArtist,
@@ -359,7 +363,13 @@ sealed class MainForm : Form, IMessageFilter
                 if (_overlay)
                     HideOverlay();
                 else if (_zone == FocusZone.Albums)
+                {
+                    // El primer ENTER sobre un álbum solicita su primera pista,
+                    // que ya está seleccionada automáticamente en la lista.
                     SetZone(FocusZone.Tracks);
+                    BindSelection();
+                    EnqueueSelectedTrack();
+                }
                 else
                     EnqueueSelectedTrack();
                 BindSelection();
@@ -473,8 +483,8 @@ sealed class MainForm : Form, IMessageFilter
         var countersRight = _modeRect.Left - 22f;
         var countersWidth = Math.Max(0f, countersRight - countersLeft);
         var counterWidth = countersWidth / 3f;
-        using var counterFont = Palette.FontOf("Bahnschrift", 22f, FontStyle.Bold);
-        using var labelFont = Palette.FontOf("Bahnschrift", 10f, FontStyle.Bold);
+        using var counterFont = Palette.FontOf("Bahnschrift", 18f, FontStyle.Bold);
+        using var labelFont = Palette.FontOf("Bahnschrift", 9f, FontStyle.Bold);
         var counterValues = new[]
         {
             (_totalArtists.ToString("D4"), "ARTISTAS", Palette.Cyan),
@@ -484,13 +494,13 @@ sealed class MainForm : Form, IMessageFilter
         for (var i = 0; i < counterValues.Length; i++)
         {
             var item = counterValues[i];
-            // Número y etiqueta comparten la misma franja vertical que los botones.
-            var bounds = new RectangleF(countersLeft + i * counterWidth, 18, counterWidth, 42);
-            var valueWidth = Math.Min(bounds.Width * 0.38f, 82f);
-            var labelBounds = new RectangleF(bounds.X + valueWidth, bounds.Y, bounds.Width - valueWidth, bounds.Height);
+            // La etiqueta ocupa la línea superior y el contador toda la inferior;
+            // así los cinco dígitos nunca compiten por el ancho con el texto.
+            var bounds = new RectangleF(countersLeft + i * counterWidth, 8, counterWidth, 56);
+            DrawNeonText(graphics, item.Item2, labelFont, item.Item3,
+                new RectangleF(bounds.X + 2, bounds.Y, bounds.Width - 4, 18));
             DrawNeonText(graphics, item.Item1, counterFont, item.Item3,
-                new RectangleF(bounds.X, bounds.Y, valueWidth, bounds.Height));
-            DrawNeonText(graphics, item.Item2, labelFont, item.Item3, labelBounds);
+                new RectangleF(bounds.X + 2, bounds.Y + 17, bounds.Width - 4, 34));
         }
 
         var mode = _mode == BrowseMode.ByArtist ? "POR ARTISTA" : "POR ÁLBUM";
@@ -551,6 +561,7 @@ sealed class MainForm : Form, IMessageFilter
         if (_carouselSkin) _albumCarousel.Invalidate(); else _matrix.Invalidate();
         _tracks.Invalidate();
         if (_virtualSearch.Visible) _virtualSearch.Invalidate();
+        UpdatePlaybackPanelRotation();
         PublishNow(glow);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
@@ -1443,6 +1454,38 @@ sealed class MainForm : Form, IMessageFilter
         return item != null && SelectedAlbum?.Id == item.Album.Id ? item.Track : null;
     }
 
+    void UpdatePlaybackPanelRotation()
+    {
+        var current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
+        var next = NextItem;
+        var now = DateTime.UtcNow;
+
+        // Una nueva pista actual o un nuevo siguiente elemento reinicia el ciclo
+        // mostrando primero la reproducción vigente durante diez segundos.
+        if (!ReferenceEquals(current, _playbackPanelCurrentItem) ||
+            !ReferenceEquals(next, _playbackPanelNextItem))
+        {
+            _playbackPanelCurrentItem = current;
+            _playbackPanelNextItem = next;
+            _showNextPlaybackPanel = false;
+            _playbackPanelSwitchAt = now.AddSeconds(10);
+            return;
+        }
+
+        if (next == null)
+        {
+            _showNextPlaybackPanel = false;
+            _playbackPanelSwitchAt = now.AddSeconds(10);
+            return;
+        }
+
+        if (now < _playbackPanelSwitchAt)
+            return;
+
+        _showNextPlaybackPanel = !_showNextPlaybackPanel;
+        _playbackPanelSwitchAt = now.AddSeconds(_showNextPlaybackPanel ? 3 : 10);
+    }
+
     void PublishNow(float? glow = null)
     {
         QueueItem? current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
@@ -1461,6 +1504,8 @@ sealed class MainForm : Form, IMessageFilter
             Active = current != null && (_audio.IsPlaying || _audio.IsPaused),
             Paused = _audio.IsPaused,
             Next = next?.Track.Title ?? "",
+            NextArtist = next?.Track.Artist ?? "",
+            ShowNext = _showNextPlaybackPanel && next != null,
             QueueLeft = _priorityQueue.Count + Math.Max(0, _queue.Count - _queuePos - 1),
             Demo = current?.Track.IsDemo == true,
             IsVideo = current?.Track.IsVideo == true,
