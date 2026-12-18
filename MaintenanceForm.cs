@@ -22,32 +22,35 @@ sealed class MaintenanceForm : Form
     readonly DateTimePicker _reportTo = new();
     readonly Panel _reportPanel = new();
     readonly RockolaDatabase _database;
-    sealed class AccentTabControl : TabControl
+    sealed class AccentFramePanel : Panel
     {
-        const int WmPaint = 0x000F;
-        readonly Color[] _tabAccents;
+        Color _accent = Palette.Cyan;
 
-        public AccentTabControl(params Color[] tabAccents)
+        public AccentFramePanel()
         {
-            _tabAccents = tabAccents;
+            BackColor = Color.Black;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
 
-        protected override void WndProc(ref Message m)
+        public void SetAccent(Color accent)
         {
-            base.WndProc(ref m);
-            if (m.Msg != WmPaint || !IsHandleCreated || TabCount == 0) return;
+            if (_accent == accent) return;
+            _accent = accent;
+            Invalidate();
+        }
 
-            var index = Math.Clamp(SelectedIndex, 0, _tabAccents.Length - 1);
-            var frame = DisplayRectangle;
-            if (frame.Width <= 4 || frame.Height <= 4) return;
-
-            using var graphics = Graphics.FromHwnd(Handle);
-            using var pen = new Pen(_tabAccents[index], 3f);
-            graphics.DrawRectangle(pen, frame.Left, frame.Top, frame.Width - 1, frame.Height - 1);
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+            using var pen = new Pen(_accent, 3f);
+            e.Graphics.DrawRectangle(pen, 1, 1, ClientSize.Width - 3, ClientSize.Height - 3);
         }
     }
 
-    readonly AccentTabControl _tabs = new(Palette.Cyan, Palette.Magenta, Palette.Purple);
+    readonly AccentFramePanel _tabFrame = new();
+    readonly TabControl _tabs = new();
     readonly TabPage _configurationTab = new() { Text = "CONFIGURACIÓN" };
     readonly TabPage _dashboardTab = new() { Text = "DASHBOARD" };
     readonly TabPage _soundIntelligenceTab = new() { Text = "SOUND INTELLIGENCE" };
@@ -70,7 +73,9 @@ sealed class MaintenanceForm : Form
         ClientSize = new Size(1240, 960);
         BackColor = Color.Black; ForeColor = Palette.Ink; Font = Palette.Body; KeyPreview = true;
 
-        _tabs.Bounds = new Rectangle(24, 82, 1192, 774);
+        _tabFrame.Bounds = new Rectangle(24, 82, 1192, 774);
+        _tabs.Bounds = new Rectangle(4, 4, 1184, 766);
+        _tabs.BorderStyle = BorderStyle.None;
         _tabs.Font = Palette.BodyBold;
         _tabs.SizeMode = TabSizeMode.Fixed;
         _tabs.ItemSize = new Size(220, 50);
@@ -84,13 +89,18 @@ sealed class MaintenanceForm : Form
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            _tabs.Invalidate();
-            _tabs.Update();
+            _tabFrame.SetAccent(_tabs.SelectedIndex switch
+            {
+                0 => Palette.Cyan,
+                1 => Palette.Magenta,
+                _ => Palette.Purple
+            });
             FocusFirstOnSelectedTab();
         };
         _configurationTab.AutoScroll = true;
         _dashboardTab.AutoScroll = true;
-        Controls.Add(_tabs);
+        _tabFrame.Controls.Add(_tabs);
+        Controls.Add(_tabFrame);
         _configurationTab.BackColor = Color.Black;
         _dashboardTab.BackColor = Color.Black;
         _soundIntelligenceTab.BackColor = Color.Black;
