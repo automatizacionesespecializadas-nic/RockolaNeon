@@ -220,17 +220,17 @@ sealed class MaintenanceForm : Form
         _activeTab = _troubleshootingTab;
         AddLabel("REGISTROS DE DIAGNÓSTICO", 48, 28);
         AddLabel("Activa únicamente los eventos que quieras guardar. Cada categoría genera su propio archivo.", 48, 62);
-        AddLabel(@"UBICACIÓN: %LOCALAPPDATA%\\RockolaNeon", 48, 94);
+        AddLabel("UBICACIÓN: %LOCALAPPDATA%\\RockolaNeon", 48, 94);
 
-        ConfigureLogCheckbox(_logPlayback, "REPRODUCCIÓN", settings.LogPlaybackEvents, 140,
+        ConfigureLogCheckbox(_logPlayback, "REPRODUCCIÓN · playback.log", settings.LogPlaybackEvents, 140,
             "Inicio y fin de canciones FREE, NORMAL y VIP, con artista, álbum y pista.");
-        ConfigureLogCheckbox(_logQueues, "COLAS", settings.LogQueueEvents, 220,
+        ConfigureLogCheckbox(_logQueues, "COLAS · queue.log", settings.LogQueueEvents, 220,
             "Solicitudes recibidas, prioridad, cantidad pendiente y orden de atención.");
-        ConfigureLogCheckbox(_logCredits, "CRÉDITOS", settings.LogCreditEvents, 300,
+        ConfigureLogCheckbox(_logCredits, "CRÉDITOS · credits.log", settings.LogCreditEvents, 300,
             "Validaciones, rechazos y descuentos efectuados al comenzar una pista pagada.");
-        ConfigureLogCheckbox(_logIdle, "REPOSO / GRATUITA", settings.LogIdleEvents, 380,
+        ConfigureLogCheckbox(_logIdle, "REPOSO / GRATUITA · idle-playback.log", settings.LogIdleEvents, 380,
             "Temporizador de reposo, bloqueos, selección e inicio de reproducción gratuita.");
-        ConfigureLogCheckbox(_logErrors, "ERRORES", settings.LogErrorEvents, 460,
+        ConfigureLogCheckbox(_logErrors, "ERRORES · errors.log", settings.LogErrorEvents, 460,
             "Fallos de reproducción, registro, recuperación y excepciones relevantes.");
     }
 
