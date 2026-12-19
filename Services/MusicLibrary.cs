@@ -283,6 +283,34 @@ static class MusicLibrary
         return Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
     }
 
+    // Recupera únicamente la imagen de portada de la carpeta del álbum ya catalogado.
+    // No abre ni analiza el archivo de audio/video.
+    public static Image? LoadCatalogCover(string root, Album album)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            return null;
+
+        var trackPath = album.Tracks
+            .Select(track => track.FilePath)
+            .FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
+        if (string.IsNullOrWhiteSpace(trackPath))
+            return null;
+
+        var fileDirectory = Path.GetDirectoryName(trackPath);
+        if (string.IsNullOrWhiteSpace(fileDirectory))
+            return null;
+
+        try
+        {
+            var resolved = ResolveArtistAlbum(Path.GetFullPath(root), fileDirectory);
+            return LoadFolderCover(resolved.AlbumDirectory);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     static Image? LoadFolderCover(string directory)
     {
         if (!Directory.Exists(directory))
