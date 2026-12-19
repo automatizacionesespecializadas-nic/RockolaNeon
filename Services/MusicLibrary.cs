@@ -261,11 +261,13 @@ static class MusicLibrary
         {
             try
             {
-                return ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
+                var duration = ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
+                if (duration > TimeSpan.Zero)
+                    return duration;
             }
             catch
             {
-                return TimeSpan.Zero;
+                // Si mvhd falta, está fragmentado o no es legible, probar el respaldo general.
             }
         }
 
