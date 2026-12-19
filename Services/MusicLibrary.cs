@@ -252,21 +252,40 @@ static class MusicLibrary
             extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
 
-        if (isIsoBmff)
-            return ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
+        // Primero usar el lector ligero. En ISO-BMFF se evita abrir TagLib.
+        var duration = isIsoBmff
+            ? ReadIsoBmffDuration(path) ?? TimeSpan.Zero
+            : TimeSpan.Zero;
 
+        if (duration > TimeSpan.Zero)
+            return duration;
+
+        // Algunos códecs solo exponen la duración con una lectura promedio del
+        // contenedor. Este camino se ejecuta únicamente cuando el lector ligero
+        // devuelve 0:00; nunca usamos tags para artista, álbum, título o portada.
         try
         {
             using var media = TagLib.File.Create(path, TagLib.ReadStyle.None);
-            return media.Properties is { } properties && properties.Duration > TimeSpan.Zero
-                ? properties.Duration
-                : TimeSpan.Zero;
+            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                return properties.Duration;
         }
         catch
         {
-            // Un archivo con propiedades no disponibles sigue formando parte del catálogo.
-            return TimeSpan.Zero;
+            // Intentar el lector compatible de respaldo sin detener la importación.
         }
+
+        try
+        {
+            using var media = TagLib.File.Create(path, TagLib.ReadStyle.Average);
+            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                return properties.Duration;
+        }
+        catch
+        {
+            // Un archivo que no exponga duración sigue formando parte del catálogo.
+        }
+
+        return TimeSpan.Zero;
     }
 
     // Lee solo el átomo mvhd; no carga el archivo completo en memoria.
