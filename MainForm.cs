@@ -736,7 +736,27 @@ sealed class MainForm : Form, IMessageFilter
         try
         {
             using var maintenance = new MaintenanceForm(_settings, _database);
-            if (maintenance.ShowDialog(this) != DialogResult.OK) return;
+            var maintenanceResult = maintenance.ShowDialog(this);
+            if (maintenanceResult != DialogResult.OK)
+            {
+                // La limpieza se aplica inmediatamente a SQLite; si el usuario cancela
+                // después, la pantalla principal también debe reflejar el catálogo vacío.
+                if (maintenance.CatalogWasCleared)
+                {
+                    _library.DisposeCovers();
+                    _library = new LibraryLoad
+                    {
+                        Albums = [],
+                        Folder = _settings.MusicFolderPath,
+                        IsDemo = false,
+                        Skipped = 0
+                    };
+                    _totalTracks = 0;
+                    _totalArtists = 0;
+                    Rebuild(jumpToStart: true);
+                }
+                return;
+            }
             var imported = maintenance.ImportedLibrary;
             if (imported != null)
             {
