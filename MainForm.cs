@@ -751,11 +751,10 @@ sealed class MainForm : Form, IMessageFilter
         try
         {
             using var maintenance = new MaintenanceForm(_settings, _database);
-            var maintenanceResult = maintenance.ShowDialog(this);
-            if (maintenance.CatalogWasCleared)
+            maintenance.CatalogCleared += (_, _) =>
             {
-                // La limpieza ya se confirmó en SQLite. La memoria se vacía al salir
-                // de Mantenimiento, tanto con GUARDAR como con CANCELAR.
+                // Actualizar la pantalla principal en el mismo instante de limpiar,
+                // aunque Mantenimiento siga abierto en primer plano.
                 _library.DisposeCovers();
                 _library = new LibraryLoad
                 {
@@ -766,14 +765,11 @@ sealed class MainForm : Form, IMessageFilter
                 };
                 _totalTracks = 0;
                 _totalArtists = 0;
-            }
-
+                Rebuild(jumpToStart: true);
+            };
+            var maintenanceResult = maintenance.ShowDialog(this);
             if (maintenanceResult != DialogResult.OK)
-            {
-                if (maintenance.CatalogWasCleared)
-                    Rebuild(jumpToStart: true);
                 return;
-            }
             var imported = maintenance.ImportedLibrary;
             if (imported != null)
             {
