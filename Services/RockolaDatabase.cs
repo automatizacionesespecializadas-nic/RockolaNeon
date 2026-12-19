@@ -452,13 +452,13 @@ sealed class RockolaDatabase
             BalanceBefore(startUtc), BalanceThrough(endUtc));
     }
 
-    // Reinicia el historial estadístico sin alterar el saldo actual de créditos.
-    // El nuevo OpeningBalance conserva la continuidad contable desde este momento.
-    public void ResetStatisticsPreservingCredits()
+    // Reinicia las estadísticas financieras y deja el saldo de créditos en cero.
+    // La configuración, el catálogo y las sesiones de reproducción no se modifican.
+    public void ResetStatisticsAndCredits()
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
-        var currentCredits = ReadInt(connection, "Credits", 0);
+        WriteSetting(connection, "Credits", "0", transaction);
 
         using (var clear = connection.CreateCommand())
         {
@@ -468,8 +468,8 @@ sealed class RockolaDatabase
         }
 
         InsertLedgerEvent(connection, transaction, "OpeningBalance", "Opening",
-            currentCredits, 0m, 0m, 0m, 0m, 0m,
-            "Nuevo saldo inicial después del reinicio de estadísticas");
+            0, 0m, 0m, 0m, 0m, 0m,
+            "Saldo inicial en cero después del reinicio de estadísticas y créditos");
         transaction.Commit();
     }
 
