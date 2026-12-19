@@ -597,7 +597,7 @@ sealed class RockolaDatabase
             }
         }
 
-        WriteSetting(connection, "CatalogExplicitlyCleared", "0", transaction);
+        WriteSetting(connection, "CatalogExplicitlyCleared", albums.Count == 0 ? "1" : "0", transaction);
         transaction.Commit();
     }
 }
