@@ -1064,31 +1064,55 @@ sealed class MainForm : Form, IMessageFilter
             ShowInTaskbar = false,
             ShowIcon = false,
             TopMost = true,
-            BackColor = Palette.Panel,
-            ForeColor = Palette.Ink,
-            ClientSize = new Size(620, 92),
-            Padding = new Padding(18)
+            BackColor = Palette.Bg,
+            ClientSize = new Size(700, 124),
+            Padding = new Padding(10)
         };
-        popup.Controls.Add(new Label
+
+        var neonPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Palette.Panel,
+            Padding = new Padding(18, 8, 18, 10)
+        };
+        neonPanel.Paint += (_, e) =>
+        {
+            Palette.Prepare(e.Graphics);
+            var bounds = new RectangleF(2, 2, neonPanel.ClientSize.Width - 5, neonPanel.ClientSize.Height - 5);
+            Palette.GlowRound(e.Graphics, bounds, 14, Palette.Cyan, 0.85f, true);
+            Palette.Corners(e.Graphics, bounds, Palette.Magenta, 13);
+        };
+
+        var brand = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 30,
+            Text = "ROCKOLA NEON",
+            TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Palette.Cyan,
+            BackColor = Palette.Panel,
+            Font = Palette.FontOf("Bahnschrift", 14, FontStyle.Bold)
+        };
+        var notice = new Label
         {
             Dock = DockStyle.Fill,
             Text = message,
             TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Palette.Danger,
+            ForeColor = Palette.Ink,
             BackColor = Palette.Panel,
-            Font = Palette.FontOf("Bahnschrift", 16, FontStyle.Bold)
-        });
+            Font = Palette.FontOf("Bahnschrift", 15, FontStyle.Bold)
+        };
+        neonPanel.Controls.Add(notice);
+        neonPanel.Controls.Add(brand);
+        popup.Controls.Add(neonPanel);
         _noticePopup = popup;
 
-        var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        var timer = new System.Windows.Forms.Timer { Interval = 1500 };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            timer.Dispose();
             if (!popup.IsDisposed)
                 popup.Close();
-            if (ReferenceEquals(_noticePopup, popup))
-                _noticePopup = null;
         };
         popup.FormClosed += (_, _) =>
         {
