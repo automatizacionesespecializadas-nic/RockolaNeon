@@ -44,6 +44,7 @@ sealed class MainForm : Form, IMessageFilter
     DateTime _lastIdleAlbumShuffle = DateTime.UtcNow;
     DateTime _lastTrackNavigation = DateTime.MinValue;
     DateTime _lastIdleRandomAttempt = DateTime.MinValue;
+    DateTime _lastIdleDiagnostic = DateTime.MinValue;
     int _totalTracks;
     int _totalArtists;
     QueueItem? _playbackPanelCurrentItem;
@@ -1466,39 +1467,97 @@ sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    void WriteIdlePlaybackDiagnostic(string message)
+    {
+        try
+        {
+            var folder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RockolaNeon");
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(
+                Path.Combine(folder, "idle-playback.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // El diagnóstico nunca debe interrumpir la reproducción.
+        }
+    }
+
     void TryStartIdlePlayback()
     {
-        // El buscador abierto representa interacción activa aunque el usuario
-        // tarde escribiendo o revisando resultados: nunca iniciar música gratuita.
-        if (_overlay || _isRandomPlayback || CurrentItem != null || _audio.IsPlaying || _audio.IsPaused ||
-            _queue.Count > 0 || _priorityQueue.Count > 0)
-            return;
         var now = DateTime.UtcNow;
         if ((now - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
             return;
+
+        // Mantener el comportamiento: la actividad, las colas y el buscador
+        // bloquean la música gratuita; solo se registra por qué no puede arrancar.
+        var blockers = new List<string>();
+        if (_overlay) blockers.Add("BUSCADOR_ABIERTO");
+        if (_isRandomPlayback) blockers.Add("YA_HAY_REPRODUCCION_GRATUITA");
+        if (CurrentItem != null) blockers.Add("HAY_PISTA_ACTUAL");
+        if (_audio.IsPlaying) blockers.Add("REPRODUCTOR_ACTIVO");
+        if (_audio.IsPaused) blockers.Add("REPRODUCTOR_PAUSADO");
+        if (_queue.Count > 0) blockers.Add($"COLA_NORMAL:{_queue.Count}");
+        if (_priorityQueue.Count > 0) blockers.Add($"COLA_VIP:{_priorityQueue.Count}");
+
+        if (blockers.Count > 0)
+        {
+            if ((now - _lastIdleDiagnostic).TotalSeconds >= 10)
+            {
+                _lastIdleDiagnostic = now;
+                WriteIdlePlaybackDiagnostic(
+                    $"NO_INICIA; reposo={_settings.IdleRandomMinutes}min; bloqueos={string.Join(",", blockers)}");
+            }
+            return;
+        }
+
         // Evita recorrer el catálogo 30 veces por segundo si no hay archivos válidos,
         // pero conserva el tiempo de inactividad para reintentar sin exigir otra espera completa.
         if ((now - _lastIdleRandomAttempt).TotalSeconds < 10)
             return;
         _lastIdleRandomAttempt = now;
 
-        var candidates = _library.Albums
+        var allItems = _library.Albums
             .SelectMany(album => album.Tracks.Select(track => new QueueItem { Album = album, Track = track }))
-            // Las pistas demo no tienen FilePath: AudioEngine las reproduce con DemoToneProvider.
-            // Las pistas reales sí deben existir físicamente antes de entrar al sorteo.
+            .ToList();
+        var hasSecondaryScreen = HasSecondaryScreen();
+        var demoCount = allItems.Count(item => item.Track.IsDemo);
+        var existingFileCount = allItems.Count(item =>
+            !item.Track.IsDemo &&
+            !string.IsNullOrWhiteSpace(item.Track.FilePath) &&
+            File.Exists(item.Track.FilePath));
+        var missingFileCount = allItems.Count(item =>
+            !item.Track.IsDemo &&
+            (string.IsNullOrWhiteSpace(item.Track.FilePath) || !File.Exists(item.Track.FilePath)));
+        var videosWithoutScreen = allItems.Count(item => item.Track.IsVideo && !hasSecondaryScreen);
+
+        var candidates = allItems
             .Where(item => (item.Track.IsDemo ||
                     (!string.IsNullOrWhiteSpace(item.Track.FilePath) && File.Exists(item.Track.FilePath))) &&
-                (!item.Track.IsVideo || HasSecondaryScreen()))
+                (!item.Track.IsVideo || hasSecondaryScreen))
             .ToList();
 
         if (candidates.Count == 0)
+        {
+            WriteIdlePlaybackDiagnostic(
+                $"SIN_CANDIDATOS; reposo={_settings.IdleRandomMinutes}min; total={allItems.Count}; " +
+                $"demo={demoCount}; archivos_existentes={existingFileCount}; archivos_faltantes={missingFileCount}; " +
+                $"videos_sin_pantalla={videosWithoutScreen}; pantalla_secundaria={hasSecondaryScreen}");
             return;
+        }
 
         var selected = candidates[Random.Shared.Next(candidates.Count)];
+        WriteIdlePlaybackDiagnostic(
+            $"INTENTO_REPRODUCCION; candidatos={candidates.Count}; tipo={(selected.Track.IsVideo ? "VIDEO" : "AUDIO")}; " +
+            $"pantalla_secundaria={hasSecondaryScreen}");
+
         if (selected.Track.IsVideo)
         {
             if (!TryShowVideoOutput())
             {
+                WriteIdlePlaybackDiagnostic("FALLO_PANTALLA; no se pudo abrir la salida de video.");
                 _lastUserActivity = DateTime.UtcNow;
                 return;
             }
@@ -1514,6 +1573,7 @@ sealed class MainForm : Form, IMessageFilter
         _error = _audio.Play(selected.Track);
         if (_error != null)
         {
+            WriteIdlePlaybackDiagnostic($"FALLO_AUDIO; {_error}");
             _isRandomPlayback = false;
             _randomItem = null;
             HideVideoOutput();
@@ -1529,6 +1589,7 @@ sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
+            WriteIdlePlaybackDiagnostic($"FALLO_REGISTRO; {ex.GetType().Name}: {ex.Message}");
             _audio.Stop();
             _isRandomPlayback = false;
             _randomItem = null;
@@ -1539,6 +1600,7 @@ sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        WriteIdlePlaybackDiagnostic("REPRODUCCION_GRATUITA_INICIADA");
         _error = null;
         PublishNow();
     }
