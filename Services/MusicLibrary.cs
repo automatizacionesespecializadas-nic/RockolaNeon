@@ -171,10 +171,10 @@ static class MusicLibrary
         var coverKey = !string.IsNullOrWhiteSpace(hierarchy.Artist) && !string.IsNullOrWhiteSpace(hierarchy.Album)
             ? hierarchy.Artist + "\u001f" + hierarchy.Album
             : directory;
-        var readEmbeddedCover = !isVideo && embeddedCoverChecked.Add(coverKey);
+        var readEmbeddedCover = !isVideo && !embeddedCoverChecked.Contains(coverKey);
 
         // Se conservan metadatos y duración de audio y video.
-        // Solo se inspecciona la portada incrustada del primer audio de cada álbum/carpeta.
+        // Se busca la primera portada incrustada disponible por álbum/carpeta, sin copiarla en cada pista.
         try
         {
             using var tags = TagLib.File.Create(path);
@@ -190,8 +190,12 @@ static class MusicLibrary
                 year = (int)tags.Tag.Year;
             if (tags.Properties.Duration > TimeSpan.Zero)
                 duration = tags.Properties.Duration;
-            if (readEmbeddedCover && tags.Tag.Pictures is { Length: > 0 })
-                picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
+            if (readEmbeddedCover && tags.Tag.Pictures is { Length: > 0 } pictures)
+            {
+                picture = pictures[0].Data.Data?.ToArray();
+                if (picture is { Length: > 0 })
+                    embeddedCoverChecked.Add(coverKey);
+            }
         }
         catch
         {
