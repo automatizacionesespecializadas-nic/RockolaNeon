@@ -471,6 +471,12 @@ sealed class RockolaDatabase
             0, 0m, 0m, 0m, 0m, 0m,
             "Saldo inicial en cero después del reinicio de estadísticas y créditos");
         transaction.Commit();
+
+        // Verificación de escritura: el reset no se considera correcto hasta que
+        // una conexión nueva lea saldo cero desde la misma base compartida.
+        var verifiedBalance = LoadSettings().Credits;
+        if (verifiedBalance != 0)
+            throw new InvalidOperationException($"El saldo no quedó en cero en SQLite (saldo leído: {verifiedBalance}).");
     }
 
     public void SaveCredits(int credits)
@@ -554,6 +560,40 @@ sealed class RockolaDatabase
         }
 
         return albums.Where(a => a.Tracks.Count > 0).ToList();
+    }
+
+    // Persiste únicamente duraciones recuperadas, sin reemplazar catálogo,
+    // créditos, sesiones ni datos de reproducción.
+    public int UpdateMissingTrackDurations(IReadOnlyList<Album> albums)
+    {
+        var updated = 0;
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE Tracks
+            SET DurationMs = $duration
+            WHERE FilePath = $path AND DurationMs = 0;
+            """;
+        var durationParameter = command.Parameters.Add("$duration", SqliteType.Integer);
+        var pathParameter = command.Parameters.Add("$path", SqliteType.Text);
+        command.Prepare();
+
+        foreach (var album in albums)
+        {
+            foreach (var track in album.Tracks)
+            {
+                if (track.Duration <= TimeSpan.Zero || string.IsNullOrWhiteSpace(track.FilePath))
+                    continue;
+                durationParameter.Value = (long)track.Duration.TotalMilliseconds;
+                pathParameter.Value = track.FilePath;
+                updated += command.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+        return updated;
     }
 
     public void SyncCatalog(IReadOnlyList<Album> albums)
