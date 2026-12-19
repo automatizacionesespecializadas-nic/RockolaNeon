@@ -100,6 +100,7 @@ static class MusicLibrary
 
         progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Procesando etiquetas"));
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var embeddedCoverChecked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var processed = 0;
         foreach (var path in mediaFiles)
         {
@@ -107,7 +108,7 @@ static class MusicLibrary
             {
                 var normalizedPath = Path.GetFullPath(path);
                 if (!seenPaths.Add(normalizedPath)) { skipped++; processed++; continue; }
-                AddFile(root, normalizedPath, groups);
+                AddFile(root, normalizedPath, groups, embeddedCoverChecked);
             }
             catch
             {
@@ -115,7 +116,7 @@ static class MusicLibrary
             }
 
             processed++;
-            if (processed % 20 == 0 || processed == mediaFiles.Count)
+            if (processed % 100 == 0 || processed == mediaFiles.Count)
                 progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Procesando etiquetas"));
         }
 
@@ -154,7 +155,7 @@ static class MusicLibrary
         return albums;
     }
 
-    static void AddFile(string root, string path, Dictionary<string, Group> groups)
+    static void AddFile(string root, string path, Dictionary<string, Group> groups, HashSet<string> embeddedCoverChecked)
     {
         string title = Path.GetFileNameWithoutExtension(path);
         string artist = "";
@@ -163,8 +164,18 @@ static class MusicLibrary
         var year = 0;
         var duration = TimeSpan.Zero;
         byte[]? picture = null;
+        var isVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+        var directory = Path.GetDirectoryName(path) ?? root;
+        var hierarchy = ResolveArtistAlbum(root, directory);
+        var albumDirectory = hierarchy.AlbumDirectory;
+        var coverKey = !string.IsNullOrWhiteSpace(hierarchy.Artist) && !string.IsNullOrWhiteSpace(hierarchy.Album)
+            ? hierarchy.Artist + "\\u001f" + hierarchy.Album
+            : directory;
+        var readEmbeddedCover = !isVideo && embeddedCoverChecked.Add(coverKey);
 
-        try
+        // Los videos no necesitan TagLib: su título y tipo salen del nombre y extensión.
+        // En audio, solo se inspecciona la portada incrustada del primer archivo de cada álbum.
+        if (!isVideo) try
         {
             using var tags = TagLib.File.Create(path);
             if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
@@ -179,7 +190,7 @@ static class MusicLibrary
                 year = (int)tags.Tag.Year;
             if (tags.Properties.Duration > TimeSpan.Zero)
                 duration = tags.Properties.Duration;
-            if (tags.Tag.Pictures is { Length: > 0 })
+            if (readEmbeddedCover && tags.Tag.Pictures is { Length: > 0 })
                 picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
         }
         catch
@@ -187,9 +198,6 @@ static class MusicLibrary
             // Algunos contenedores de video no exponen etiquetas compatibles; el archivo sigue en el catálogo.
         }
 
-        var directory = Path.GetDirectoryName(path) ?? root;
-        var hierarchy = ResolveArtistAlbum(root, directory);
-        var albumDirectory = hierarchy.AlbumDirectory;
         // La estructura de carpetas es la fuente principal; las etiquetas solo completan
         // los datos cuando el archivo está fuera de una jerarquía Artista/Álbum reconocible.
         if (!string.IsNullOrWhiteSpace(hierarchy.Artist))
@@ -230,7 +238,7 @@ static class MusicLibrary
             Number = number,
             Duration = duration,
             FilePath = path,
-            IsVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
+            IsVideo = isVideo,
             DemoSeed = path.GetHashCode()
         });
     }
