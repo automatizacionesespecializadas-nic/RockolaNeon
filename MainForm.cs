@@ -101,12 +101,8 @@ sealed class MainForm : Form, IMessageFilter
         var cachedAlbums = _database.LoadCatalog();
         if (cachedAlbums.Count > 0)
         {
-            // Los catálogos previos pueden conservar DurationMs=0 aunque el lector ya esté corregido.
-            // Recalcular solo esas pistas y persistir la reparación, sin releer el resto de la biblioteca.
-            var repairedDurations = MusicLibrary.RefreshMissingDurations(cachedAlbums);
-            if (repairedDurations > 0)
-                _database.SyncCatalog(cachedAlbums);
-
+            // No calcular duraciones durante el arranque: abrir el catálogo cacheado debe ser inmediato.
+            // La reparación se hará fuera del camino crítico de carga.
             var catalogFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolderPath)
                 ? _settings.MusicFolderPath
                 : MusicLibrary.ResolveFolder();
