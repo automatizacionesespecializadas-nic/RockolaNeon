@@ -460,6 +460,61 @@ sealed class RockolaDatabase
 
     static string CatalogUpper(string? value) => (value ?? "").Trim().ToUpperInvariant();
 
+
+    // Recupera el catálogo persistido sin enumerar carpetas ni abrir archivos multimedia.
+    // La base SQLite es la fuente principal durante los arranques posteriores.
+    public List<Album> LoadCatalog()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.Id, a.Title, a.Artist, a.Year, a.IsDemo,
+                   t.Title, t.Artist, t.AlbumTitle, t.TrackNumber,
+                   t.DurationMs, t.FilePath, t.IsVideo
+            FROM Albums a
+            LEFT JOIN Tracks t ON t.AlbumId = a.Id
+            ORDER BY a.Artist COLLATE NOCASE, a.Title COLLATE NOCASE,
+                     t.TrackNumber, t.Id;
+            """;
+
+        var albums = new List<Album>();
+        var byId = new Dictionary<int, Album>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var albumId = reader.GetInt32(0);
+            if (!byId.TryGetValue(albumId, out var album))
+            {
+                album = new Album
+                {
+                    Id = albumId,
+                    Title = reader.GetString(1),
+                    Artist = reader.GetString(2),
+                    Year = reader.GetInt32(3),
+                    IsDemo = reader.GetInt32(4) != 0
+                };
+                byId.Add(albumId, album);
+                albums.Add(album);
+            }
+
+            if (reader.IsDBNull(5))
+                continue;
+
+            album.Tracks.Add(new Track
+            {
+                Title = reader.GetString(5),
+                Artist = reader.GetString(6),
+                AlbumTitle = reader.GetString(7),
+                Number = reader.GetInt32(8),
+                Duration = TimeSpan.FromMilliseconds(reader.GetInt64(9)),
+                FilePath = reader.IsDBNull(10) ? null : reader.GetString(10),
+                IsVideo = reader.GetInt32(11) != 0
+            });
+        }
+
+        return albums.Where(a => a.Tracks.Count > 0).ToList();
+    }
+
     public void SyncCatalog(IReadOnlyList<Album> albums)
     {
         using var connection = Open();
