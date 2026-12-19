@@ -243,48 +243,113 @@ static class MusicLibrary
 
     // Recupera la duración individual sin leer etiquetas para construir el catálogo.
     // ISO-BMFF usa mvhd para evitar bloqueos de TagLib en contenedores MP4/M4A/MOV.
+    // Lectura de duración de bajo costo: solo cabeceras/índices pequeños.
+    // No se usa TagLib durante la importación para evitar abrir y analizar cada medio.
     static TimeSpan ReadTrackDuration(string path)
     {
         var extension = Path.GetExtension(path);
-        var isIsoBmff = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            if (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase))
+                return ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
 
-        // Primero usar el lector ligero. En ISO-BMFF se evita abrir TagLib.
-        var duration = isIsoBmff
-            ? ReadIsoBmffDuration(path) ?? TimeSpan.Zero
+            if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
+                return ReadWaveDuration(path);
+
+            if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase))
+                return ReadFlacDuration(path);
+
+            if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+                return ReadMp3Duration(path);
+        }
+        catch
+        {
+            // Un archivo no reconocido o dañado no debe detener la importación.
+        }
+
+        return TimeSpan.Zero;
+    }
+
+    static TimeSpan ReadWaveDuration(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new BinaryReader(stream);
+        if (new string(reader.ReadChars(4)) != "RIFF") return TimeSpan.Zero;
+        stream.Position = 12;
+        uint byteRate = 0;
+        uint dataSize = 0;
+        while (stream.Position + 8 <= stream.Length)
+        {
+            var id = new string(reader.ReadChars(4));
+            var size = reader.ReadUInt32();
+            var next = stream.Position + size + (size & 1);
+            if (id == "fmt " && size >= 16)
+            {
+                stream.Position += 8;
+                byteRate = reader.ReadUInt32();
+            }
+            else if (id == "data")
+                dataSize = size;
+            if (byteRate > 0 && dataSize > 0)
+                return TimeSpan.FromSeconds(dataSize / (double)byteRate);
+            if (next <= stream.Position || next > stream.Length) break;
+            stream.Position = next;
+        }
+        return TimeSpan.Zero;
+    }
+
+    static TimeSpan ReadFlacDuration(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Span<byte> header = stackalloc byte[4];
+        if (stream.Read(header) != 4 || !header.SequenceEqual("fLaC"u8)) return TimeSpan.Zero;
+        Span<byte> block = stackalloc byte[4];
+        if (stream.Read(block) != 4 || (block[0] & 0x7f) != 0 || ((block[1] << 16) | (block[2] << 8) | block[3]) < 34)
+            return TimeSpan.Zero;
+        Span<byte> info = stackalloc byte[34];
+        if (stream.Read(info) != 34) return TimeSpan.Zero;
+        var sampleRate = ((uint)info[10] << 12) | ((uint)info[11] << 4) | ((uint)info[12] >> 4);
+        var totalSamples = ((ulong)(info[13] & 0x0f) << 32) | ((ulong)info[14] << 24) |
+            ((ulong)info[15] << 16) | ((ulong)info[16] << 8) | info[17];
+        return sampleRate > 0 && totalSamples > 0
+            ? TimeSpan.FromSeconds(totalSamples / (double)sampleRate)
             : TimeSpan.Zero;
+    }
 
-        if (duration > TimeSpan.Zero)
-            return duration;
+    static TimeSpan ReadMp3Duration(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var length = stream.Length;
+        if (length < 4) return TimeSpan.Zero;
+        Span<byte> header = stackalloc byte[10];
+        stream.Read(header[..(int)Math.Min(10, length)]);
+        if (length >= 10 && header[..3].SequenceEqual("ID3"u8))
+        {
+            var tagSize = ((long)(header[6] & 0x7f) << 21) | ((long)(header[7] & 0x7f) << 14) |
+                ((long)(header[8] & 0x7f) << 7) | (header[9] & 0x7f);
+            stream.Position = Math.Min(length, 10 + tagSize + ((header[5] & 0x10) != 0 ? 10 : 0));
+        }
+        else stream.Position = 0;
 
-        // Algunos códecs solo exponen la duración con una lectura promedio del
-        // contenedor. Este camino se ejecuta únicamente cuando el lector ligero
-        // devuelve 0:00; nunca usamos tags para artista, álbum, título o portada.
-        try
+        var scan = new byte[65536];
+        var read = stream.Read(scan, 0, scan.Length);
+        int[] bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+        for (var i = 0; i + 4 <= read; i++)
         {
-            using var media = TagLib.File.Create(path, TagLib.ReadStyle.None);
-            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
-                return properties.Duration;
+            var h = ((uint)scan[i] << 24) | ((uint)scan[i + 1] << 16) | ((uint)scan[i + 2] << 8) | scan[i + 3];
+            if ((h & 0xffe00000) != 0xffe00000) continue;
+            var version = (h >> 19) & 3;
+            var layer = (h >> 17) & 3;
+            var bitrateIndex = (int)((h >> 12) & 0xf);
+            var sampleIndex = (int)((h >> 10) & 3);
+            if (version != 3 || layer != 1 || bitrateIndex is 0 or 15 || sampleIndex == 3) continue;
+            var bitrate = bitrates[bitrateIndex] * 1000.0;
+            return TimeSpan.FromSeconds(Math.Max(0, length - stream.Position + read - i) * 8.0 / bitrate);
         }
-        catch
-        {
-            // Intentar el lector compatible de respaldo sin detener la importación.
-        }
-
-        try
-        {
-            using var media = TagLib.File.Create(path, TagLib.ReadStyle.Average);
-            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
-                return properties.Duration;
-        }
-        catch
-        {
-            // Un archivo que no exponga duración sigue formando parte del catálogo.
-        }
-
         return TimeSpan.Zero;
     }
 
