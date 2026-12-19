@@ -101,6 +101,9 @@ sealed class AudioEngine : IDisposable
                 if (!string.IsNullOrEmpty(track.FilePath) && File.Exists(track.FilePath))
                 {
                     _media = new Media(_libVlc, track.FilePath, FromType.FromPath);
+                    // Cada reproducción nueva debe comenzar desde el primer instante del archivo.
+                    // No se aplica ningún seek posterior al inicio: evita saltos o interferencias audibles.
+                    _media.AddOption(":start-time=0");
                     ApplySoundProfile(SoundIntelligenceService.GetCachedProfile(track.FilePath));
                     _length = track.Duration;
                     _mediaPlayer.Media = _media;
