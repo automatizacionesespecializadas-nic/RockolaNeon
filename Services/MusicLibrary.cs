@@ -75,7 +75,43 @@ static class MusicLibrary
         return new LibraryLoad { Albums = albums, Folder = root, IsDemo = false, Skipped = skipped };
     }
 
-    public static void LogImportTiming(string stage, long elapsedMs, int albums, int tracks)
+    // Repara duraciones antiguas guardadas como cero en SQLite sin reconstruir el catálogo.
+    // Solo abre los archivos que realmente necesitan reparación.
+    public static int RefreshMissingDurations(IReadOnlyList<Album> albums)
+    {
+        var timer = Stopwatch.StartNew();
+        var attempted = 0;
+        var updated = 0;
+
+        foreach (var album in albums)
+        {
+            foreach (var track in album.Tracks)
+            {
+                if (track.Duration > TimeSpan.Zero ||
+                    string.IsNullOrWhiteSpace(track.FilePath) ||
+                    !File.Exists(track.FilePath))
+                    continue;
+
+                attempted++;
+                var duration = ReadTrackDuration(track.FilePath);
+                if (duration <= TimeSpan.Zero)
+                    continue;
+
+                track.Duration = duration;
+                updated++;
+            }
+        }
+
+        timer.Stop();
+        LogImportTiming(
+            $"DURATION_REPAIR attempted={attempted}; updated={updated}; unresolved={attempted - updated}",
+            timer.ElapsedMilliseconds,
+            albums.Count,
+            albums.Sum(album => album.Tracks.Count));
+        return updated;
+    }
+
+  public static void LogImportTiming(string stage, long elapsedMs, int albums, int tracks)
     {
         try
         {
@@ -303,6 +339,22 @@ static class MusicLibrary
 
         if (durationFromTags > TimeSpan.Zero)
             return durationFromTags;
+
+        // NAudio ofrece un segundo lector para MP3, incluyendo archivos VBR
+        // cuyo encabezado no expone una duración fiable a ReadStyle.None.
+        if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var mp3 = new NAudio.Wave.Mp3FileReader(path);
+                if (mp3.TotalTime > TimeSpan.Zero)
+                    return mp3.TotalTime;
+            }
+            catch
+            {
+                // Si el flujo MPEG está dañado o no es compatible, continuar al respaldo TagLib.
+            }
+        }
 
         // ReadStyle.Average se reserva exclusivamente para archivos de audio
         // cuya duración siga en cero después de los lectores rápidos y ReadStyle.None.
