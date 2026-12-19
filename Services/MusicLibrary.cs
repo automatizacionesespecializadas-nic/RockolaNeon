@@ -112,6 +112,8 @@ static class MusicLibrary
         var entries = new ScanEntry?[uniquePaths.Length];
         var processed = 0;
         var skippedInParallel = 0;
+        // Copia local: el parámetro ref no puede capturarse dentro del lambda.
+        var skippedBeforeParallel = skipped;
 
         Parallel.For(0, uniquePaths.Length,
             new ParallelOptions { MaxDegreeOfParallelism = 2 },
@@ -131,7 +133,7 @@ static class MusicLibrary
                 {
                     progress?.Report(new LibraryScanProgress(
                         uniquePaths.Length, count,
-                        skipped + Volatile.Read(ref skippedInParallel),
+                        skippedBeforeParallel + Volatile.Read(ref skippedInParallel),
                         "Procesando etiquetas"));
                 }
             });
