@@ -64,6 +64,7 @@ sealed class MaintenanceForm : Form
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
     public bool CatalogWasCleared { get; private set; }
+    public event EventHandler? CatalogCleared;
 
     public MaintenanceForm(RockolaSettings settings, RockolaDatabase database)
     {
@@ -636,6 +637,7 @@ sealed class MaintenanceForm : Form
             };
             _scanSummary.ForeColor = Palette.Green;
             _scanSummary.Text = "CATÁLOGO LIMPIADO · La configuración, los créditos y la contabilidad se conservaron.";
+            CatalogCleared?.Invoke(this, EventArgs.Empty);
             _scanProgress.Value = 0;
             _scanProgress.Visible = false;
             MessageBox.Show(this, "El catálogo quedó vacío. Mantenimiento permanecerá abierto. " +
