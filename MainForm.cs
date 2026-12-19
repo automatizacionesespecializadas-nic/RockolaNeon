@@ -17,6 +17,7 @@ sealed class MainForm : Form, IMessageFilter
     readonly TrackListControl _tracks = new();
     VideoOutputForm? _videoOutput;
     readonly NowPlayingControl _now = new();
+    Form? _noticePopup;
     readonly VirtualSearchControl _virtualSearch = new();
     readonly AlbumCarouselControl _albumCarousel = new();
     readonly System.Windows.Forms.Timer _arrowHoldTimer;
@@ -921,14 +922,7 @@ sealed class MainForm : Form, IMessageFilter
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         var track = album.Tracks[_trackIndex];
 
-        // Rechazar video antes de abrir NORMAL/VIP o reservar créditos.
-        if (track.IsVideo && !HasSecondaryScreen())
-        {
-            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
-            PublishNow();
-            return;
-        }
-
+        // La elegibilidad por crédito siempre se evalúa antes de cualquier otra condición.
         var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
         var availableCredits = AvailableCredits;
@@ -936,8 +930,14 @@ sealed class MainForm : Form, IMessageFilter
         var canVip = availableCredits >= vipCost;
         if (!canNormal && !canVip)
         {
-            _error = $"CRÉDITOS INSUFICIENTES · DISPONIBLES: {availableCredits} · NORMAL: {normalCost} · VIP: {vipCost}";
-            PublishNow();
+            ShowTransientPopup($"CRÉDITOS INSUFICIENTES · DISPONIBLES: {availableCredits} · NORMAL: {normalCost} · VIP: {vipCost}");
+            return;
+        }
+
+        // Si tiene crédito suficiente para la modalidad, se valida el requisito adicional del video.
+        if (track.IsVideo && !HasSecondaryScreen())
+        {
+            ShowTransientPopup("VIDEO / KARAOKE REQUIERE UNA PANTALLA CONECTADA");
             return;
         }
 
@@ -1049,8 +1049,61 @@ sealed class MainForm : Form, IMessageFilter
         ? _priorityQueue[0]
         : (_queuePos + 1 >= 0 && _queuePos + 1 < _queue.Count ? _queue[_queuePos + 1] : null);
 
-    void StartQueue()
+    void ShowTransientPopup(string message)
     {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        if (_noticePopup is { IsDisposed: false })
+            _noticePopup.Close();
+
+        var popup = new Form
+        {
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = FormStartPosition.CenterParent,
+            ShowInTaskbar = false,
+            ShowIcon = false,
+            TopMost = true,
+            BackColor = Palette.Panel,
+            ForeColor = Palette.Ink,
+            ClientSize = new Size(620, 92),
+            Padding = new Padding(18)
+        };
+        popup.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = message,
+            TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Palette.Danger,
+            BackColor = Palette.Panel,
+            Font = Palette.FontOf("Bahnschrift", 16, FontStyle.Bold)
+        });
+        _noticePopup = popup;
+
+        var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            if (!popup.IsDisposed)
+                popup.Close();
+            if (ReferenceEquals(_noticePopup, popup))
+                _noticePopup = null;
+        };
+        popup.FormClosed += (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            if (ReferenceEquals(_noticePopup, popup))
+                _noticePopup = null;
+        };
+
+        popup.Show(this);
+        timer.Start();
+    }
+
+    void StartQueue()
+{
         var current = CurrentItem;
         if (current == null)
             return;
