@@ -37,6 +37,7 @@ sealed class MainForm : Form, IMessageFilter
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
     int _credits;
+    readonly SemaphoreSlim _durationRepairGate = new(1, 1);
     bool _idleAlbumDisplayActive;
     QueueItem? _randomItem;
     QueueItem? _startingQueueItem;
@@ -267,6 +268,7 @@ sealed class MainForm : Form, IMessageFilter
         Application.AddMessageFilter(this);
         // OnLoad ya tiene un handle válido para los callbacks asíncronos de audio.
         RestorePlaybackSession();
+        StartDurationRepair();
         _timer.Start();
     }
 
@@ -777,8 +779,10 @@ sealed class MainForm : Form, IMessageFilter
             };
             maintenance.CreditsReset += (_, _) =>
             {
-                _credits = 0;
-                _settings = _settings with { Credits = 0 };
+                // Leer el saldo recién confirmado en SQLite, no asumir que la memoria
+                // y la base están sincronizadas.
+                _credits = _database.LoadSettings().Credits;
+                _settings = _settings with { Credits = _credits };
                 RefreshCreditDisplays();
             };
             var maintenanceResult = maintenance.ShowDialog(this);
@@ -808,8 +812,12 @@ sealed class MainForm : Form, IMessageFilter
                 _totalArtists = _library.Albums.Select(album => album.Artist?.Trim())
                     .Where(artist => !string.IsNullOrWhiteSpace(artist)).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
             }
+            // La base es la fuente de verdad tras cerrar el diálogo: evita que
+            // un saldo antiguo en memoria vuelva a escribirse sobre el reset.
+            _credits = _database.LoadSettings().Credits;
             _settings = maintenance.Settings with { Credits = _credits };
             _database.SaveSettings(_settings);
+            RefreshCreditDisplays();
             _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
             _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
             if (imported != null || maintenance.CatalogWasCleared)
@@ -825,6 +833,9 @@ sealed class MainForm : Form, IMessageFilter
                 }
             }
             else BindSelection();
+
+            if (imported != null)
+                StartDurationRepair();
         }
         finally
         {
@@ -1113,14 +1124,59 @@ sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    void StartDurationRepair()
+    {
+        var albums = _library.Albums;
+        if (albums.Count == 0 || albums.All(album => album.Tracks.All(track => track.Duration > TimeSpan.Zero)))
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            await _durationRepairGate.WaitAsync().ConfigureAwait(false);
+            var updated = 0;
+            try
+            {
+                updated = MusicLibrary.RefreshMissingDurations(albums);
+                if (updated > 0)
+                    _database.UpdateMissingTrackDurations(albums);
+            }
+            catch (Exception ex)
+            {
+                MusicLibrary.LogImportTiming(
+                    $"DURATION_REPAIR_ERROR type={ex.GetType().Name}; message={ex.Message}",
+                    0, albums.Count, albums.Sum(album => album.Tracks.Count));
+            }
+            finally
+            {
+                _durationRepairGate.Release();
+            }
+
+            if (updated <= 0 || IsDisposed || !IsHandleCreated)
+                return;
+
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    if (IsDisposed)
+                        return;
+                    BindSelection();
+                    _tracks.Invalidate();
+                    PublishNow();
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // La ventana puede cerrarse mientras termina la reparación.
+            }
+        });
+    }
+
     void RefreshCreditsFromDatabase()
     {
         try
         {
             var persistedCredits = _database.LoadSettings().Credits;
-            if (_credits == persistedCredits)
-                return;
-
             _credits = persistedCredits;
             _settings = _settings with { Credits = persistedCredits };
             RefreshCreditDisplays();
