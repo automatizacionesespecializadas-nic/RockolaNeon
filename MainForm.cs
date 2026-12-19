@@ -1373,15 +1373,18 @@ sealed class MainForm : Form, IMessageFilter
         {
             var isFree = IsFreePlayback;
             var finishedItem = isFree ? _randomItem : CurrentItem;
-            if (finishedItem != null)
+            BeginInvoke(() =>
             {
-                var origin = isFree ? "FREE" : finishedItem.IsPriority ? "VIP" : "NORMAL";
-                WritePlaybackLog($"FIN; origen={origin}; {DescribeQueueItem(finishedItem)}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
-            }
-            if (isFree)
-                BeginInvoke(FinishRandomPlayback);
-            else
-                BeginInvoke(AdvanceQueue);
+                if (finishedItem != null)
+                {
+                    var origin = isFree ? "FREE" : finishedItem.IsPriority ? "VIP" : "NORMAL";
+                    WritePlaybackLog($"FIN; origen={origin}; {DescribeQueueItem(finishedItem)}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
+                }
+                if (isFree)
+                    FinishRandomPlayback();
+                else
+                    AdvanceQueue();
+            });
         }
         catch (InvalidOperationException)
         {
