@@ -71,6 +71,7 @@ sealed class MaintenanceForm : Form
     public LibraryLoad? ImportedLibrary { get; private set; }
     public bool CatalogWasCleared { get; private set; }
     public event EventHandler? CatalogCleared;
+    public event EventHandler? CreditsReset;
 
     public MaintenanceForm(RockolaSettings settings, RockolaDatabase database)
     {
@@ -411,24 +412,26 @@ sealed class MaintenanceForm : Form
     void ResetStatistics()
     {
         var answer = MessageBox.Show(this,
-            "Esta acción eliminará definitivamente el historial estadístico y financiero anterior. " +
-            "Se conservará el saldo actual de créditos y se tomará como nuevo saldo inicial. " +
+            "Esta acción eliminará definitivamente el historial estadístico y financiero anterior, " +
+            "y pondrá los créditos disponibles en CERO. " +
             "La configuración y el catálogo no cambiarán. ¿Deseas continuar?",
-            "Confirmar reinicio de estadísticas", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            "Confirmar reinicio de estadísticas y créditos", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes)
             return;
 
         try
         {
-            _database.ResetStatisticsPreservingCredits();
+            _database.ResetStatisticsAndCredits();
+            Settings = Settings with { Credits = 0 };
+            CreditsReset?.Invoke(this, EventArgs.Empty);
             QueryReport();
-            MessageBox.Show(this, "Estadísticas reiniciadas. El saldo actual de créditos se conservó.",
+            MessageBox.Show(this, "Estadísticas reiniciadas y créditos disponibles establecidos en cero.",
                 "Reinicio completado", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"No se pudieron reiniciar las estadísticas: {ex.Message}",
+            MessageBox.Show(this, $"No se pudieron reiniciar las estadísticas y los créditos: {ex.Message}",
                 "Error al reiniciar", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
