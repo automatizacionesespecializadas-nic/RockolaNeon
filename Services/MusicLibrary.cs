@@ -271,6 +271,19 @@ static class MusicLibrary
             // Un archivo no reconocido o dañado no debe detener la importación.
         }
 
+        // Respaldo limitado a formatos sin lector directo; se elimina Average,
+        // que era la ruta más costosa y se ejecutaba después de cada fallo.
+        try
+        {
+            using var media = TagLib.File.Create(path, TagLib.ReadStyle.None);
+            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                return properties.Duration;
+        }
+        catch
+        {
+            // Si el formato no expone duración, permanece en 0:00 sin frenar el catálogo.
+        }
+
         return TimeSpan.Zero;
     }
 
