@@ -178,7 +178,7 @@ static class MusicLibrary
         {
             try
             {
-                using var tags = TagLib.File.Create(path);
+                using var tags = TagLib.File.Create(path, TagLib.ReadStyle.None);
                 if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
                     title = tags.Tag.Title.Trim();
                 if (tags.Tag.Performers is { Length: > 0 })
