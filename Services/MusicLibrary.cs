@@ -157,7 +157,7 @@ static class MusicLibrary
         enumerationTimer.Stop();
         progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Registrando archivos"));
 
-        // Cada archivo se lee y se agrega a su grupo en el mismo recorrido secuencial.
+        // Cada archivo se registra secuencialmente; los lectores de duración deben ser ligeros.
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var processed = 0;
         var catalogTimer = Stopwatch.StartNew();
@@ -181,7 +181,7 @@ static class MusicLibrary
             }
 
             processed++;
-            if (processed % 20 == 0 || processed == mediaFiles.Count)
+            if (processed % 5 == 0 || processed == mediaFiles.Count)
                 progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Registrando archivos"));
         }
 
@@ -340,39 +340,9 @@ static class MusicLibrary
         if (durationFromTags > TimeSpan.Zero)
             return durationFromTags;
 
-        // NAudio ofrece un segundo lector para MP3, incluyendo archivos VBR
-        // cuyo encabezado no expone una duración fiable a ReadStyle.None.
-        if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                using var mp3 = new NAudio.Wave.Mp3FileReader(path);
-                if (mp3.TotalTime > TimeSpan.Zero)
-                    return mp3.TotalTime;
-            }
-            catch
-            {
-                // Si el flujo MPEG está dañado o no es compatible, continuar al respaldo TagLib.
-            }
-        }
-
-        // ReadStyle.Average se reserva exclusivamente para archivos de audio
-        // cuya duración siga en cero después de los lectores rápidos y ReadStyle.None.
-        // Así se recuperan MP3 VBR y códecs que requieren calcular el promedio,
-        // sin aplicar ese costo a toda la biblioteca ni a los videos.
-        if (AudioExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                using var media = TagLib.File.Create(path, TagLib.ReadStyle.Average);
-                if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
-                    return properties.Duration;
-            }
-            catch
-            {
-                // El archivo permanece en el catálogo aunque no exponga duración.
-            }
-        }
+        // No ejecutar parsers de promedio ni recorrer todos los frames durante el escaneo.
+        // Si ReadStyle.None no obtiene duración, se conserva cero y el catálogo termina
+        // sin bloquearse por un medio VBR o un códec problemático.
 
         return TimeSpan.Zero;
     }
