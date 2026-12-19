@@ -157,44 +157,39 @@ static class MusicLibrary
     static void AddFile(string root, string path, Dictionary<string, Group> groups)
     {
         string title = Path.GetFileNameWithoutExtension(path);
-        string artist = "";
-        string album = "";
         var number = 0;
         var year = 0;
         var duration = TimeSpan.Zero;
-        byte[]? picture = null;
 
-        // TagLibSharp 2.3.0 puede tardar indefinidamente al recorrer cajas/átomos
-        // de contenedores ISO-BMFF (MP4/M4A/MOV/3GP) grandes o malformados.
-        // Para esos formatos usamos nombre de archivo + jerarquía de carpetas:
-        // el archivo se cataloga sin bloquear el arranque por lectura de metadatos.
+        // TagLibSharp 2.3.0 puede bloquearse con ciertos contenedores ISO-BMFF.
+        // En MP4/M4V/M4A/MOV/3GP leemos únicamente el átomo mvhd con acceso
+        // secuencial acotado; así conservamos la duración real sin abrir TagLib.
         var extension = Path.GetExtension(path);
         var requiresSafeFallback = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
-        if (!requiresSafeFallback)
+        if (requiresSafeFallback)
+        {
+            duration = ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
+        }
+        else
         {
             try
             {
                 using var tags = TagLib.File.Create(path, TagLib.ReadStyle.None);
                 if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
                     title = tags.Tag.Title.Trim();
-                if (tags.Tag.Performers is { Length: > 0 })
-                    artist = string.Join(", ", tags.Tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p))).Trim();
-                if (!string.IsNullOrWhiteSpace(tags.Tag.Album))
-                    album = tags.Tag.Album.Trim();
                 if (tags.Tag.Track > 0)
                     number = (int)tags.Tag.Track;
                 if (tags.Tag.Year > 0)
                     year = (int)tags.Tag.Year;
-                if (tags.Tag.Pictures is { Length: > 0 })
-                    picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
+                duration = tags.Properties.Duration;
             }
             catch
             {
-                // Si las etiquetas no se pueden leer, el archivo sigue en el catálogo.
+                // Si no se pueden leer los metadatos, el archivo sigue en el catálogo.
             }
         }
 
@@ -232,7 +227,6 @@ static class MusicLibrary
             group.Cover = LoadFolderCover(albumDirectory);
             group.CoverChecked = true;
         }
-        group.Cover ??= FromBytes(picture);
         group.Tracks.Add(new Track
         {
             Title = title,
@@ -244,6 +238,132 @@ static class MusicLibrary
             IsVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
             DemoSeed = path.GetHashCode()
         });
+    }
+
+    // Lee la duración de MP4/M4V/M4A/MOV/3GP desde el átomo mvhd.
+    // No carga el archivo completo en memoria y valida los límites de cada átomo.
+    static TimeSpan? ReadIsoBmffDuration(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var fileLength = stream.Length;
+
+            while (stream.Position <= fileLength - 8)
+            {
+                var atomStart = stream.Position;
+                var size32 = ReadUInt32BigEndian(stream);
+                Span<byte> typeBytes = stackalloc byte[4];
+                stream.ReadExactly(typeBytes);
+                var atomType = System.Text.Encoding.ASCII.GetString(typeBytes);
+                long headerSize = 8;
+                ulong atomSize = size32;
+
+                if (size32 == 1)
+                {
+                    atomSize = ReadUInt64BigEndian(stream);
+                    headerSize = 16;
+                }
+                else if (size32 == 0)
+                {
+                    atomSize = (ulong)(fileLength - atomStart);
+                }
+
+                var remaining = (ulong)(fileLength - atomStart);
+                if (atomSize < (ulong)headerSize || atomSize > remaining)
+                    break;
+
+                var atomEnd = atomStart + (long)atomSize;
+                if (atomType == "moov")
+                {
+                    while (stream.Position <= atomEnd - 8)
+                    {
+                        var childStart = stream.Position;
+                        var childSize32 = ReadUInt32BigEndian(stream);
+                        Span<byte> childTypeBytes = stackalloc byte[4];
+                        stream.ReadExactly(childTypeBytes);
+                        var childType = System.Text.Encoding.ASCII.GetString(childTypeBytes);
+                        long childHeaderSize = 8;
+                        ulong childSize = childSize32;
+
+                        if (childSize32 == 1)
+                        {
+                            childSize = ReadUInt64BigEndian(stream);
+                            childHeaderSize = 16;
+                        }
+                        else if (childSize32 == 0)
+                        {
+                            childSize = (ulong)(atomEnd - childStart);
+                        }
+
+                        var childRemaining = (ulong)(atomEnd - childStart);
+                        if (childSize < (ulong)childHeaderSize || childSize > childRemaining)
+                            break;
+
+                        var childEnd = childStart + (long)childSize;
+                        if (childType == "mvhd")
+                        {
+                            Span<byte> versionAndFlags = stackalloc byte[4];
+                            stream.ReadExactly(versionAndFlags);
+                            var version = versionAndFlags[0];
+                            ulong timescale;
+                            ulong duration;
+
+                            if (version == 0)
+                            {
+                                stream.Position += 8;
+                                timescale = ReadUInt32BigEndian(stream);
+                                duration = ReadUInt32BigEndian(stream);
+                            }
+                            else if (version == 1)
+                            {
+                                stream.Position += 16;
+                                timescale = ReadUInt32BigEndian(stream);
+                                duration = ReadUInt64BigEndian(stream);
+                            }
+                            else
+                            {
+                                return null;
+                            }
+
+                            if (timescale == 0 || duration == 0)
+                                return null;
+
+                            var seconds = duration / (double)timescale;
+                            if (double.IsNaN(seconds) || double.IsInfinity(seconds) ||
+                                seconds <= 0 || seconds > TimeSpan.MaxValue.TotalSeconds)
+                                return null;
+
+                            return TimeSpan.FromSeconds(seconds);
+                        }
+
+                        stream.Position = childEnd;
+                    }
+                }
+
+                stream.Position = atomEnd;
+            }
+        }
+        catch
+        {
+            // Un archivo dañado o incompleto no debe detener el escaneo completo.
+        }
+
+        return null;
+    }
+
+    static uint ReadUInt32BigEndian(Stream stream)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        stream.ReadExactly(buffer);
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(buffer);
+    }
+
+    static ulong ReadUInt64BigEndian(Stream stream)
+    {
+        Span<byte> buffer = stackalloc byte[8];
+        stream.ReadExactly(buffer);
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(buffer);
     }
 
     static (string? Artist, string? Album, string AlbumDirectory) ResolveArtistAlbum(string root, string fileDirectory)
@@ -357,22 +477,6 @@ static class MusicLibrary
         }
 
         return null;
-    }
-
-    static Image? FromBytes(byte[]? data)
-    {
-        if (data == null || data.Length < 32)
-            return null;
-        try
-        {
-            using var stream = new MemoryStream(data);
-            using var image = Image.FromStream(stream, false, false);
-            return Scale(image, 800);
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     static Bitmap Scale(Image source, int maxEdge)
