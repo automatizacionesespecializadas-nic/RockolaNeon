@@ -771,7 +771,13 @@ sealed class MainForm : Form, IMessageFilter
             {
                 _credits = 0;
                 _settings = _settings with { Credits = 0 };
+                var availableCredits = AvailableCredits;
+                _matrix.Credits = availableCredits;
+                _albumCarousel.Credits = availableCredits;
+                _matrix.Invalidate();
+                _albumCarousel.Invalidate();
                 PublishNow();
+                _now.Invalidate();
                 Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
             };
             var maintenanceResult = maintenance.ShowDialog(this);
