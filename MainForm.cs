@@ -760,7 +760,15 @@ sealed class MainForm : Form, IMessageFilter
             var imported = maintenance.ImportedLibrary;
             if (imported != null)
             {
-                try { _database.SyncCatalog(imported.Albums); }
+                var dbTimer = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    _database.SyncCatalog(imported.Albums);
+                    dbTimer.Stop();
+                    RockolaNeon.Services.MusicLibrary.LogImportTiming(
+                        "SQLITE_SYNC", dbTimer.ElapsedMilliseconds,
+                        imported.Albums.Count, imported.Albums.Sum(album => album.Tracks.Count));
+                }
                 catch (Exception ex)
                 {
                     imported.DisposeCovers();
@@ -777,7 +785,16 @@ sealed class MainForm : Form, IMessageFilter
             _database.SaveSettings(_settings);
             _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
             _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
-            if (imported != null) Rebuild(jumpToStart: true); else BindSelection();
+            if (imported != null)
+            {
+                var rebuildTimer = System.Diagnostics.Stopwatch.StartNew();
+                Rebuild(jumpToStart: true);
+                rebuildTimer.Stop();
+                RockolaNeon.Services.MusicLibrary.LogImportTiming(
+                    "UI_REBUILD", rebuildTimer.ElapsedMilliseconds,
+                    _library.Albums.Count, _library.Albums.Sum(album => album.Tracks.Count));
+            }
+            else BindSelection();
         }
         finally
         {
