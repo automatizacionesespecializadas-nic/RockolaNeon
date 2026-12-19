@@ -98,6 +98,11 @@ sealed class MainForm : Form, IMessageFilter
             var catalogFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolderPath)
                 ? _settings.MusicFolderPath
                 : MusicLibrary.ResolveFolder();
+            // Las portadas no se guardan en SQLite: se recuperan desde la carpeta
+            // del álbum usando las rutas ya registradas, sin leer metadatos multimedia.
+            foreach (var album in cachedAlbums)
+                album.Cover = MusicLibrary.LoadCatalogCover(catalogFolder, album);
+
             _library = new LibraryLoad
             {
                 Albums = cachedAlbums,
