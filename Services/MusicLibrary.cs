@@ -187,7 +187,10 @@ static class MusicLibrary
                     number = (int)tags.Tag.Track;
                 if (tags.Tag.Year > 0)
                     year = (int)tags.Tag.Year;
-                duration = tags.Properties.Duration;
+                // Algunos archivos son aceptados por TagLib pero no exponen Properties.
+                // No permitir que un metadato incompleto detenga todo el escaneo.
+                if (tags.Properties is { } properties)
+                    duration = properties.Duration;
             }
             catch
             {
