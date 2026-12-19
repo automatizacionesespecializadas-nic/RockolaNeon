@@ -14,6 +14,7 @@ sealed class MaintenanceForm : Form
     readonly NumericUpDown _vipVideoCost = new();
     readonly TextBox _musicFolder = new();
     readonly Label _scanSummary = new();
+    readonly Label _creditsBalanceLabel = new();
     readonly ProgressBar _scanProgress = new();
     Button _processMusicButton = null!;
     Button _clearCatalogButton = null!;
@@ -202,9 +203,12 @@ sealed class MaintenanceForm : Form
         _troubleshootingTab.BackColor = Color.Black;
         BuildTroubleshootingTab(settings);
 
-        Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
-            ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
-            Bounds = new Rectangle(48, 866, 620, 28) });
+        _creditsBalanceLabel.Text = $"Saldo actual de créditos: {settings.Credits:N0}";
+        _creditsBalanceLabel.ForeColor = Palette.Green;
+        _creditsBalanceLabel.Font = Palette.BodyBold;
+        _creditsBalanceLabel.AutoSize = false;
+        _creditsBalanceLabel.Bounds = new Rectangle(48, 866, 620, 28);
+        Controls.Add(_creditsBalanceLabel);
         Controls.Add(new Label { Text = $"Base de datos: {databasePath}", ForeColor = Palette.Muted,
             Font = Palette.Small, AutoEllipsis = true, AutoSize = false,
             Bounds = new Rectangle(48, 900, 780, 24) });
@@ -424,6 +428,7 @@ sealed class MaintenanceForm : Form
         {
             _database.ResetStatisticsAndCredits();
             Settings = Settings with { Credits = 0 };
+            _creditsBalanceLabel.Text = "Saldo actual de créditos: 0";
             CreditsReset?.Invoke(this, EventArgs.Empty);
             QueryReport();
             MessageBox.Show(this, "Estadísticas reiniciadas y créditos disponibles establecidos en cero.",
