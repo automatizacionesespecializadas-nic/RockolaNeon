@@ -456,7 +456,25 @@ sealed class RockolaDatabase
         WriteSetting(connection, "Credits", Math.Max(0, credits).ToString());
     }
 
-    public void ClearCatalog() => SyncCatalog(Array.Empty<Album>());
+    // La limpieza del catálogo se persiste explícitamente para distinguirla
+    // de una base nueva que todavía necesita su primera importación.
+    public bool WasCatalogExplicitlyCleared()
+    {
+        using var connection = Open();
+        return ReadSetting(connection, "CatalogExplicitlyCleared", "0") == "1";
+    }
+
+    public void ClearCatalog()
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var clear = connection.CreateCommand();
+        clear.Transaction = transaction;
+        clear.CommandText = "DELETE FROM Tracks; DELETE FROM Albums;";
+        clear.ExecuteNonQuery();
+        WriteSetting(connection, "CatalogExplicitlyCleared", "1", transaction);
+        transaction.Commit();
+    }
 
     static string CatalogUpper(string? value) => (value ?? "").Trim().ToUpperInvariant();
 
@@ -579,6 +597,7 @@ sealed class RockolaDatabase
             }
         }
 
+        WriteSetting(connection, "CatalogExplicitlyCleared", "0", transaction);
         transaction.Commit();
     }
 }
