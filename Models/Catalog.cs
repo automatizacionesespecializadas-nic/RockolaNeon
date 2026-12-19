@@ -52,10 +52,17 @@ sealed class Album
         : $"{Tracks.Count} PISTAS";
 }
 
+enum PlaybackOrigin
+{
+    Free,
+    Paid
+}
+
 sealed class QueueItem
 {
     public required Album Album { get; init; }
     public required Track Track { get; init; }
+    public PlaybackOrigin Origin { get; set; } = PlaybackOrigin.Paid;
     public bool IsPriority { get; init; }
     public int Cost { get; init; }
     public string Category { get; init; } = "";
