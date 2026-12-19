@@ -119,12 +119,12 @@ static class MusicLibrary
         }
 
         enumerationTimer.Stop();
-        progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Procesando etiquetas"));
+        progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Registrando archivos"));
 
         // Cada archivo se lee y se agrega a su grupo en el mismo recorrido secuencial.
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var processed = 0;
-        var metadataTimer = Stopwatch.StartNew();
+        var catalogTimer = Stopwatch.StartNew();
         foreach (var path in mediaFiles)
         {
             try
@@ -146,10 +146,10 @@ static class MusicLibrary
 
             processed++;
             if (processed % 20 == 0 || processed == mediaFiles.Count)
-                progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Procesando etiquetas"));
+                progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Registrando archivos"));
         }
 
-        metadataTimer.Stop();
+        catalogTimer.Stop();
 
         var aggregationTimer = Stopwatch.StartNew();
         var albums = new List<Album>();
@@ -187,7 +187,7 @@ static class MusicLibrary
         aggregationTimer.Stop();
         totalTimer.Stop();
         LogImportTiming(
-            $"SCAN enumeration_ms={enumerationTimer.ElapsedMilliseconds}; metadata_ms={metadataTimer.ElapsedMilliseconds}; aggregation_ms={aggregationTimer.ElapsedMilliseconds}; skipped={skipped}; root={root}",
+            $"SCAN enumeration_ms={enumerationTimer.ElapsedMilliseconds}; catalog_ms={catalogTimer.ElapsedMilliseconds}; aggregation_ms={aggregationTimer.ElapsedMilliseconds}; skipped={skipped}; root={root}",
             totalTimer.ElapsedMilliseconds,
             albums.Count,
             albums.Sum(album => album.Tracks.Count));
@@ -197,80 +197,33 @@ static class MusicLibrary
 
     static void AddFile(string root, string path, Dictionary<string, Group> groups)
     {
-        var title = Path.GetFileNameWithoutExtension(path);
-        var artist = "";
-        var album = "";
-        var number = 0;
-        var year = 0;
-        var duration = TimeSpan.Zero;
+        // El catálogo se construye exclusivamente con la estructura de carpetas
+        // y el nombre del archivo. No se abren archivos multimedia ni se leen tags,
+        // cabeceras, duración o imágenes incrustadas.
+        var title = Path.GetFileNameWithoutExtension(path).Trim().ToUpperInvariant();
         var extension = Path.GetExtension(path);
         var isVideo = VideoExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
-
         var directory = Path.GetDirectoryName(path) ?? root;
         var hierarchy = ResolveArtistAlbum(root, directory);
 
-        // TagLib puede bloquearse con algunos contenedores ISO-BMFF.
-        // Para esos formatos se conserva el lector seguro de duración mvhd.
-        var requiresSafeFallback = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
-        if (requiresSafeFallback)
-        {
-            duration = ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
-        }
-        else
-        {
-            try
-            {
-                using var tags = TagLib.File.Create(path, TagLib.ReadStyle.Average);
-                if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
-                    title = tags.Tag.Title.Trim();
-                if (tags.Tag.Performers is { Length: > 0 })
-                    artist = string.Join(", ", tags.Tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p))).Trim();
-                if (!string.IsNullOrWhiteSpace(tags.Tag.Album))
-                    album = tags.Tag.Album.Trim();
-                if (tags.Tag.Track > 0)
-                    number = (int)tags.Tag.Track;
-                if (tags.Tag.Year > 0)
-                    year = (int)tags.Tag.Year;
-                if (tags.Properties is { } properties)
-                    duration = properties.Duration;
-            }
-            catch
-            {
-                // Si no se pueden leer los metadatos, el archivo sigue en el catálogo.
-            }
-        }
+        var artist = string.IsNullOrWhiteSpace(hierarchy.Artist)
+            ? "ARTISTA DESCONOCIDO"
+            : hierarchy.Artist.Trim().ToUpperInvariant();
+        var album = string.IsNullOrWhiteSpace(hierarchy.Album)
+            ? "SENCILLOS"
+            : hierarchy.Album.Trim().ToUpperInvariant();
 
-        // La jerarquía física Artista/Álbum prevalece; las etiquetas completan
-        // los casos en que el archivo no está dentro de esa estructura.
-        if (!string.IsNullOrWhiteSpace(hierarchy.Artist))
-            artist = hierarchy.Artist;
-        else if (string.IsNullOrWhiteSpace(artist))
-            artist = "Artista desconocido";
-
-        if (!string.IsNullOrWhiteSpace(hierarchy.Album))
-            album = hierarchy.Album;
-        else if (string.IsNullOrWhiteSpace(album))
-            album = "Sencillos";
-
-        artist = artist.Trim().ToUpperInvariant();
-        album = album.Trim().ToUpperInvariant();
-        title = title.Trim().ToUpperInvariant();
-
-        var key = artist + "\u001f" + album;
+        var key = artist + "\\u001f" + album;
         if (!groups.TryGetValue(key, out var group))
         {
-            group = new Group { Artist = artist, Title = album, Year = year };
+            group = new Group { Artist = artist, Title = album, Year = 0 };
             groups.Add(key, group);
         }
 
-        if (group.Year == 0 && year > 0)
-            group.Year = year;
         if (!group.CoverChecked)
         {
+            // Solo se busca una portada externa por álbum; nunca se leen imágenes
+            // incrustadas en los archivos de audio o video.
             group.Cover = LoadFolderCover(hierarchy.AlbumDirectory);
             group.CoverChecked = true;
         }
@@ -280,144 +233,12 @@ static class MusicLibrary
             Title = title,
             Artist = artist,
             AlbumTitle = album,
-            Number = number,
-            Duration = duration,
+            Number = 0,
+            Duration = TimeSpan.Zero,
             FilePath = path,
             IsVideo = isVideo,
             DemoSeed = path.GetHashCode()
         });
-    }
-
-    // Lee la duración de MP4/M4V/M4A/MOV/3GP desde el átomo mvhd.
-    // No carga el archivo completo en memoria y valida los límites de cada átomo.
-    static TimeSpan? ReadIsoBmffDuration(string path)
-    {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var fileLength = stream.Length;
-
-            while (stream.Position <= fileLength - 8)
-            {
-                var atomStart = stream.Position;
-                var size32 = ReadUInt32BigEndian(stream);
-                var typeBytes = new byte[4];
-                stream.ReadExactly(typeBytes);
-                var atomType = System.Text.Encoding.ASCII.GetString(typeBytes);
-                long headerSize = 8;
-                ulong atomSize = size32;
-
-                if (size32 == 1)
-                {
-                    atomSize = ReadUInt64BigEndian(stream);
-                    headerSize = 16;
-                }
-                else if (size32 == 0)
-                {
-                    atomSize = (ulong)(fileLength - atomStart);
-                }
-
-                var remaining = (ulong)(fileLength - atomStart);
-                if (atomSize < (ulong)headerSize || atomSize > remaining)
-                    break;
-
-                var atomEnd = atomStart + (long)atomSize;
-                if (atomType == "moov")
-                {
-                    while (stream.Position <= atomEnd - 8)
-                    {
-                        var childStart = stream.Position;
-                        var childSize32 = ReadUInt32BigEndian(stream);
-                        var childTypeBytes = new byte[4];
-                        stream.ReadExactly(childTypeBytes);
-                        var childType = System.Text.Encoding.ASCII.GetString(childTypeBytes);
-                        long childHeaderSize = 8;
-                        ulong childSize = childSize32;
-
-                        if (childSize32 == 1)
-                        {
-                            childSize = ReadUInt64BigEndian(stream);
-                            childHeaderSize = 16;
-                        }
-                        else if (childSize32 == 0)
-                        {
-                            childSize = (ulong)(atomEnd - childStart);
-                        }
-
-                        var childRemaining = (ulong)(atomEnd - childStart);
-                        if (childSize < (ulong)childHeaderSize || childSize > childRemaining)
-                            break;
-
-                        var childEnd = childStart + (long)childSize;
-                        if (childType == "mvhd")
-                        {
-                            if (childEnd - stream.Position < 4)
-                                return null;
-                            var versionAndFlags = new byte[4];
-                            stream.ReadExactly(versionAndFlags);
-                            var version = versionAndFlags[0];
-                            ulong timescale;
-                            ulong duration;
-
-                            if (version == 0)
-                            {
-                                if (childEnd - stream.Position < 16)
-                                    return null;
-                                stream.Position += 8;
-                                timescale = ReadUInt32BigEndian(stream);
-                                duration = ReadUInt32BigEndian(stream);
-                            }
-                            else if (version == 1)
-                            {
-                                if (childEnd - stream.Position < 28)
-                                    return null;
-                                stream.Position += 16;
-                                timescale = ReadUInt32BigEndian(stream);
-                                duration = ReadUInt64BigEndian(stream);
-                            }
-                            else
-                            {
-                                return null;
-                            }
-
-                            if (timescale == 0 || duration == 0)
-                                return null;
-
-                            var seconds = duration / (double)timescale;
-                            if (double.IsNaN(seconds) || double.IsInfinity(seconds) ||
-                                seconds <= 0 || seconds > TimeSpan.MaxValue.TotalSeconds)
-                                return null;
-
-                            return TimeSpan.FromSeconds(seconds);
-                        }
-
-                        stream.Position = childEnd;
-                    }
-                }
-
-                stream.Position = atomEnd;
-            }
-        }
-        catch
-        {
-            // Un archivo dañado o incompleto no debe detener el escaneo completo.
-        }
-
-        return null;
-    }
-
-    static uint ReadUInt32BigEndian(Stream stream)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        stream.ReadExactly(buffer);
-        return System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(buffer);
-    }
-
-    static ulong ReadUInt64BigEndian(Stream stream)
-    {
-        Span<byte> buffer = stackalloc byte[8];
-        stream.ReadExactly(buffer);
-        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(buffer);
     }
 
     static (string? Artist, string? Album, string AlbumDirectory) ResolveArtistAlbum(string root, string fileDirectory)
