@@ -8,6 +8,7 @@ namespace RockolaNeon;
 sealed class MainForm : Form, IMessageFilter
 {
     const int TrackNavigationPauseSeconds = 5;
+    static readonly object TroubleshootingLogSync = new();
 
     LibraryLoad _library;
     readonly RockolaDatabase _database;
@@ -963,6 +964,7 @@ sealed class MainForm : Form, IMessageFilter
 
         _credits = newBalance;
         _settings = _settings with { Credits = _credits };
+        WriteCreditLog($"CREDITO_AGREGADO; saldo_anterior={newBalance - 1}; saldo_nuevo={newBalance};");
         _error = null;
         PublishNow();
         Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
@@ -986,6 +988,7 @@ sealed class MainForm : Form, IMessageFilter
         var canVip = availableCredits >= vipCost;
         if (!canNormal && !canVip)
         {
+            WriteCreditLog($"SOLICITUD_RECHAZADA; motivo=SALDO_INSUFICIENTE; pista=\"{track.Title}\"; disponibles={availableCredits}; normal={normalCost}; vip={vipCost};");
             ShowTransientPopup($"CRÉDITOS INSUFICIENTES · DISPONIBLES: {availableCredits} · NORMAL: {normalCost} · VIP: {vipCost}");
             return;
         }
@@ -1019,13 +1022,15 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         var category = track.IsVideo ? "NormalVideo" : "NormalAudio";
-        _queue.Add(new QueueItem
+        var queuedItem = new QueueItem
         {
             Album = album,
             Track = track,
             Cost = cost,
             Category = category
-        });
+        };
+        _queue.Add(queuedItem);
+        WriteQueueLog($"SOLICITUD_NORMAL; {DescribeQueueItem(queuedItem)}; gratuita_activa={IsFreePlayback}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
         _error = null;
         SavePlaybackSession();
 
@@ -1058,14 +1063,16 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         var category = track.IsVideo ? "VipVideo" : "VipAudio";
-        _priorityQueue.Add(new QueueItem
+        var queuedItem = new QueueItem
         {
             Album = album,
             Track = track,
             IsPriority = true,
             Cost = cost,
             Category = category
-        });
+        };
+        _priorityQueue.Add(queuedItem);
+        WriteQueueLog($"SOLICITUD_VIP; {DescribeQueueItem(queuedItem)}; gratuita_activa={IsFreePlayback}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
         _error = null;
         SavePlaybackSession();
 
@@ -1206,6 +1213,7 @@ sealed class MainForm : Form, IMessageFilter
                 }
 
                 _error = warning;
+                WriteErrorLog($"VIDEO_RECHAZADO; motivo=PANTALLA_SECUNDARIA_AUSENTE; pista=\"{current.Track.Title}\";");
                 if (_currentPriority != null)
                     _currentPriority = null;
                 else if (_queuePos >= 0 && _queuePos < _queue.Count)
@@ -1253,7 +1261,10 @@ sealed class MainForm : Form, IMessageFilter
         SavePlaybackSession();
         _error = _audio.Play(current.Track);
         if (_error != null)
+        {
             _startingQueueItem = null;
+            WriteErrorLog($"FALLO_INICIO_PAGADO; {DescribeQueueItem(current)}; error={_error}");
+        }
 
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
@@ -1316,6 +1327,7 @@ sealed class MainForm : Form, IMessageFilter
 
         if (_credits < item.Cost)
         {
+            WriteCreditLog($"DEBITO_RECHAZADO; origen={(item.IsPriority ? "VIP" : "NORMAL")}; pista=\"{item.Track.Title}\"; requeridos={item.Cost}; disponibles={_credits};");
             _audio.Stop();
             _startingQueueItem = null;
             _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {item.Cost}";
@@ -1323,8 +1335,10 @@ sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        WritePlaybackLog($"INICIO; origen={(item.IsPriority ? "VIP" : "NORMAL")}; {DescribeQueueItem(item)}; saldo_antes={_credits};");
         try
         {
+            var previousBalance = _credits;
             var newBalance = _credits - item.Cost;
             item.Charged = true;
             _database.RegisterConsumptionAndSavePlayback(newBalance, item.Category, item.Cost,
@@ -1333,11 +1347,13 @@ sealed class MainForm : Form, IMessageFilter
                 SerializePlaybackSession());
             _credits = newBalance;
             _settings = _settings with { Credits = _credits };
+            WriteCreditLog($"DEBITO_REALIZADO; origen={(item.IsPriority ? "VIP" : "NORMAL")}; pista=\"{item.Track.Title}\"; costo={item.Cost}; saldo_anterior={previousBalance}; saldo_nuevo={newBalance};");
             _startingQueueItem = null;
             _error = null;
         }
         catch (Exception ex)
         {
+            WriteErrorLog($"FALLO_REGISTRO_CONSUMO; {DescribeQueueItem(item)}; error={ex.GetType().Name}: {ex.Message}");
             item.Charged = false;
             _audio.Stop();
             _startingQueueItem = null;
@@ -1355,7 +1371,14 @@ sealed class MainForm : Form, IMessageFilter
             return;
         try
         {
-            if (IsFreePlayback)
+            var isFree = IsFreePlayback;
+            var finishedItem = isFree ? _randomItem : CurrentItem;
+            if (finishedItem != null)
+            {
+                var origin = isFree ? "FREE" : finishedItem.IsPriority ? "VIP" : "NORMAL";
+                WritePlaybackLog($"FIN; origen={origin}; {DescribeQueueItem(finishedItem)}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
+            }
+            if (isFree)
                 BeginInvoke(FinishRandomPlayback);
             else
                 BeginInvoke(AdvanceQueue);
@@ -1524,26 +1547,41 @@ sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    void WriteIdlePlaybackDiagnostic(string message)
+    static string DescribeQueueItem(QueueItem item) =>
+        $"artista=\"{item.Album.Artist}\"; album=\"{item.Album.Title}\"; pista=\"{item.Track.Title}\"; medio={(item.Track.IsVideo ? "VIDEO" : "AUDIO")}; costo={item.Cost}; categoria={item.Category}; cobrada={item.Charged}";
+
+    void WriteTroubleshootingLog(string fileName, string category, bool enabled, string message)
     {
+        if (!enabled)
+            return;
         try
         {
-            var folder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "RockolaNeon");
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RockolaNeon");
             Directory.CreateDirectory(folder);
-            File.AppendAllText(
-                Path.Combine(folder, "idle-playback.log"),
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            lock (TroubleshootingLogSync)
+                File.AppendAllText(Path.Combine(folder, fileName),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{category}] {message}{Environment.NewLine}");
         }
         catch (Exception ex)
         {
-            // El diagnóstico nunca debe interrumpir la reproducción, pero el fallo
-            // queda visible en la salida de depuración en lugar de ocultarse.
-            System.Diagnostics.Trace.WriteLine(
-                $"ROCKOLANEON_IDLE_LOG_ERROR; {ex.GetType().Name}: {ex.Message}");
+            System.Diagnostics.Trace.WriteLine($"ROCKOLANEON_LOG_ERROR; archivo={fileName}; {ex.GetType().Name}: {ex.Message}");
         }
     }
+
+    void WritePlaybackLog(string message) =>
+        WriteTroubleshootingLog("playback.log", "PLAYBACK", _settings.LogPlaybackEvents, message);
+
+    void WriteQueueLog(string message) =>
+        WriteTroubleshootingLog("queue.log", "QUEUE", _settings.LogQueueEvents, message);
+
+    void WriteCreditLog(string message) =>
+        WriteTroubleshootingLog("credits.log", "CREDITS", _settings.LogCreditEvents, message);
+
+    void WriteErrorLog(string message) =>
+        WriteTroubleshootingLog("errors.log", "ERROR", _settings.LogErrorEvents, message);
+
+    void WriteIdlePlaybackDiagnostic(string message) =>
+        WriteTroubleshootingLog("idle-playback.log", "IDLE", _settings.LogIdleEvents, message);
 
     void TryStartIdlePlayback()
     {
@@ -1658,7 +1696,8 @@ sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        WriteIdlePlaybackDiagnostic("REPRODUCCION_GRATUITA_INICIADA");
+        WriteIdlePlaybackDiagnostic($"REPRODUCCION_GRATUITA_INICIADA; artista=\"{selected.Album.Artist}\"; album=\"{selected.Album.Title}\"; pista=\"{selected.Track.Title}\"; medio={(selected.Track.IsVideo ? "VIDEO" : "AUDIO")};");
+        WritePlaybackLog($"INICIO; origen=FREE; {DescribeQueueItem(selected)}; saldo={_credits};");
         _error = null;
         PublishNow();
     }
@@ -1669,6 +1708,7 @@ sealed class MainForm : Form, IMessageFilter
             return;
         _randomItem = null;
         _lastUserActivity = DateTime.UtcNow;
+        WriteQueueLog($"FIN_FREE_Y_COLA; siguiente={( _priorityQueue.Count > 0 ? "VIP" : _queue.Count > 0 ? "NORMAL" : "NINGUNA")}; cola_vip={_priorityQueue.Count}; cola_normal={_queue.Count};");
 
         // Las solicitudes hechas durante la reproducción ambiental esperan
         // hasta que termine; primero se atiende la cola VIP y luego la normal.
