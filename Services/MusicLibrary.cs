@@ -280,8 +280,6 @@ static class MusicLibrary
                 duration = ReadWaveDuration(path);
             else if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase))
                 duration = ReadFlacDuration(path);
-            else if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
-                duration = ReadMp3Duration(path);
 
             if (duration > TimeSpan.Zero)
                 return duration;
@@ -291,18 +289,40 @@ static class MusicLibrary
             // Se intenta el lector general si el lector rápido no reconoce el archivo.
         }
 
+        var durationFromTags = TimeSpan.Zero;
         try
         {
             using var media = TagLib.File.Create(path, TagLib.ReadStyle.None);
-            return media.Properties?.Duration > TimeSpan.Zero
-                ? media.Properties.Duration
-                : TimeSpan.Zero;
+            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                durationFromTags = properties.Duration;
         }
         catch
         {
-            // Un formato no compatible o un archivo dañado no detiene el escaneo.
-            return TimeSpan.Zero;
+            // Si el lector ligero no reconoce el códec, probar el respaldo selectivo.
         }
+
+        if (durationFromTags > TimeSpan.Zero)
+            return durationFromTags;
+
+        // ReadStyle.Average se reserva exclusivamente para archivos de audio
+        // cuya duración siga en cero después de los lectores rápidos y ReadStyle.None.
+        // Así se recuperan MP3 VBR y códecs que requieren calcular el promedio,
+        // sin aplicar ese costo a toda la biblioteca ni a los videos.
+        if (AudioExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var media = TagLib.File.Create(path, TagLib.ReadStyle.Average);
+                if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                    return properties.Duration;
+            }
+            catch
+            {
+                // El archivo permanece en el catálogo aunque no exponga duración.
+            }
+        }
+
+        return TimeSpan.Zero;
     }
 
     static TimeSpan ReadWaveDuration(string path)
