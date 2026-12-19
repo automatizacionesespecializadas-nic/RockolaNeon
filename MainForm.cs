@@ -751,7 +751,7 @@ sealed class MainForm : Form, IMessageFilter
         _secretExitTimer.Stop(); _secretExitPending.Clear(); _secretExitPressed.Clear();
     }
 
-    void OpenMaintenance()
+    async void OpenMaintenance()
     {
         // SQLite es la fuente de verdad: no volver a guardar un saldo en memoria obsoleto.
         RefreshCreditsFromDatabase();
@@ -790,7 +790,7 @@ sealed class MainForm : Form, IMessageFilter
                 var dbTimer = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    _database.SyncCatalog(imported.Albums);
+                    await Task.Run(() => _database.SyncCatalog(imported.Albums));
                     dbTimer.Stop();
                     RockolaNeon.Services.MusicLibrary.LogImportTiming(
                         "SQLITE_SYNC", dbTimer.ElapsedMilliseconds,
