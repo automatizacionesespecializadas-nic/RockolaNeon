@@ -737,24 +737,26 @@ sealed class MainForm : Form, IMessageFilter
         {
             using var maintenance = new MaintenanceForm(_settings, _database);
             var maintenanceResult = maintenance.ShowDialog(this);
+            if (maintenance.CatalogWasCleared)
+            {
+                // La limpieza ya se confirmó en SQLite. La memoria se vacía al salir
+                // de Mantenimiento, tanto con GUARDAR como con CANCELAR.
+                _library.DisposeCovers();
+                _library = new LibraryLoad
+                {
+                    Albums = [],
+                    Folder = _settings.MusicFolderPath,
+                    IsDemo = false,
+                    Skipped = 0
+                };
+                _totalTracks = 0;
+                _totalArtists = 0;
+            }
+
             if (maintenanceResult != DialogResult.OK)
             {
-                // La limpieza se aplica inmediatamente a SQLite; si el usuario cancela
-                // después, la pantalla principal también debe reflejar el catálogo vacío.
                 if (maintenance.CatalogWasCleared)
-                {
-                    _library.DisposeCovers();
-                    _library = new LibraryLoad
-                    {
-                        Albums = [],
-                        Folder = _settings.MusicFolderPath,
-                        IsDemo = false,
-                        Skipped = 0
-                    };
-                    _totalTracks = 0;
-                    _totalArtists = 0;
                     Rebuild(jumpToStart: true);
-                }
                 return;
             }
             var imported = maintenance.ImportedLibrary;
@@ -785,14 +787,17 @@ sealed class MainForm : Form, IMessageFilter
             _database.SaveSettings(_settings);
             _matrix.CompanyName = _settings.CompanyName; _matrix.VenueName = _settings.VenueName;
             _albumCarousel.CompanyName = _settings.CompanyName; _albumCarousel.VenueName = _settings.VenueName;
-            if (imported != null)
+            if (imported != null || maintenance.CatalogWasCleared)
             {
                 var rebuildTimer = System.Diagnostics.Stopwatch.StartNew();
                 Rebuild(jumpToStart: true);
                 rebuildTimer.Stop();
-                RockolaNeon.Services.MusicLibrary.LogImportTiming(
-                    "UI_REBUILD", rebuildTimer.ElapsedMilliseconds,
-                    _library.Albums.Count, _library.Albums.Sum(album => album.Tracks.Count));
+                if (imported != null)
+                {
+                    RockolaNeon.Services.MusicLibrary.LogImportTiming(
+                        "UI_REBUILD", rebuildTimer.ElapsedMilliseconds,
+                        _library.Albums.Count, _library.Albums.Sum(album => album.Tracks.Count));
+                }
             }
             else BindSelection();
         }
