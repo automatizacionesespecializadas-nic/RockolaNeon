@@ -1649,6 +1649,7 @@ sealed class MainForm : Form, IMessageFilter
         var selected = candidates[Random.Shared.Next(candidates.Count)];
         WriteIdlePlaybackDiagnostic(
             $"INTENTO_REPRODUCCION; candidatos={candidates.Count}; tipo={(selected.Track.IsVideo ? "VIDEO" : "AUDIO")}; " +
+            $"artista=\"{selected.Album.Artist}\"; album=\"{selected.Album.Title}\"; pista=\"{selected.Track.Title}\"; " +
             $"pantalla_secundaria={hasSecondaryScreen}");
 
         if (selected.Track.IsVideo)
@@ -1656,6 +1657,7 @@ sealed class MainForm : Form, IMessageFilter
             if (!TryShowVideoOutput())
             {
                 WriteIdlePlaybackDiagnostic("FALLO_PANTALLA; no se pudo abrir la salida de video.");
+                WriteErrorLog("FALLO_PANTALLA_GRATUITA; no se pudo abrir la salida de video.");
                 _lastUserActivity = DateTime.UtcNow;
                 return;
             }
@@ -1672,6 +1674,7 @@ sealed class MainForm : Form, IMessageFilter
         if (_error != null)
         {
             WriteIdlePlaybackDiagnostic($"FALLO_AUDIO; {_error}");
+            WriteErrorLog($"FALLO_AUDIO_GRATUITO; pista=\"{selected.Track.Title}\"; error={_error}");
             _randomItem = null;
             HideVideoOutput();
             _lastUserActivity = DateTime.UtcNow;
@@ -1687,6 +1690,7 @@ sealed class MainForm : Form, IMessageFilter
         catch (Exception ex)
         {
             WriteIdlePlaybackDiagnostic($"FALLO_REGISTRO; {ex.GetType().Name}: {ex.Message}");
+            WriteErrorLog($"FALLO_REGISTRO_GRATUITO; {ex.GetType().Name}: {ex.Message}");
             _audio.Stop();
             _randomItem = null;
             HideVideoOutput();
