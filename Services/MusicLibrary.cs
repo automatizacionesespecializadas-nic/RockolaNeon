@@ -169,13 +169,13 @@ static class MusicLibrary
         var hierarchy = ResolveArtistAlbum(root, directory);
         var albumDirectory = hierarchy.AlbumDirectory;
         var coverKey = !string.IsNullOrWhiteSpace(hierarchy.Artist) && !string.IsNullOrWhiteSpace(hierarchy.Album)
-            ? hierarchy.Artist + "\\u001f" + hierarchy.Album
+            ? hierarchy.Artist + "\u001f" + hierarchy.Album
             : directory;
         var readEmbeddedCover = !isVideo && embeddedCoverChecked.Add(coverKey);
 
-        // Los videos no necesitan TagLib: su título y tipo salen del nombre y extensión.
-        // En audio, solo se inspecciona la portada incrustada del primer archivo de cada álbum.
-        if (!isVideo) try
+        // Se conservan metadatos y duración de audio y video.
+        // Solo se inspecciona la portada incrustada del primer audio de cada álbum/carpeta.
+        try
         {
             using var tags = TagLib.File.Create(path);
             if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
