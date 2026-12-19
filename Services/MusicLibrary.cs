@@ -93,7 +93,7 @@ static class MusicLibrary
                     continue;
 
                 attempted++;
-                var duration = ReadTrackDuration(track.FilePath);
+                var duration = ReadTrackDurationDeep(track.FilePath);
                 if (duration <= TimeSpan.Zero)
                     continue;
 
@@ -343,6 +343,47 @@ static class MusicLibrary
         // No ejecutar parsers de promedio ni recorrer todos los frames durante el escaneo.
         // Si ReadStyle.None no obtiene duración, se conserva cero y el catálogo termina
         // sin bloquearse por un medio VBR o un códec problemático.
+
+        return TimeSpan.Zero;
+    }
+
+    // Reparación exhaustiva solo fuera del escaneo y del hilo visual.
+    // Mantiene los lectores rápidos primero; los lectores de promedio se reservan
+    // para pistas que siguen sin duración después del primer intento.
+    static TimeSpan ReadTrackDurationDeep(string path)
+    {
+        var duration = ReadTrackDuration(path);
+        if (duration > TimeSpan.Zero)
+            return duration;
+
+        var extension = Path.GetExtension(path);
+        if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var mp3 = new NAudio.Wave.Mp3FileReader(path);
+                if (mp3.TotalTime > TimeSpan.Zero)
+                    return mp3.TotalTime;
+            }
+            catch
+            {
+                // El MP3 puede usar un flujo dañado o un perfil no reconocido por NAudio.
+            }
+        }
+
+        if (AudioExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var media = TagLib.File.Create(path, TagLib.ReadStyle.Average);
+                if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
+                    return properties.Duration;
+            }
+            catch
+            {
+                // El archivo permanece en el catálogo si ningún lector obtiene duración.
+            }
+        }
 
         return TimeSpan.Zero;
     }
