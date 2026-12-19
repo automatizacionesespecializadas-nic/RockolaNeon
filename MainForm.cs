@@ -252,6 +252,9 @@ sealed class MainForm : Form, IMessageFilter
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        WriteIdlePlaybackDiagnostic(
+            $"INICIO_DIAGNOSTICO; reposo_configurado={_settings.IdleRandomMinutes}min; " +
+            $"archivo={Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RockolaNeon", "idle-playback.log")}");
         var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
         Bounds = screen.Bounds;
         LayoutChrome();
@@ -1532,9 +1535,12 @@ sealed class MainForm : Form, IMessageFilter
                 Path.Combine(folder, "idle-playback.log"),
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
         }
-        catch
+        catch (Exception ex)
         {
-            // El diagnóstico nunca debe interrumpir la reproducción.
+            // El diagnóstico nunca debe interrumpir la reproducción, pero el fallo
+            // queda visible en la salida de depuración en lugar de ocultarse.
+            System.Diagnostics.Trace.WriteLine(
+                $"ROCKOLANEON_IDLE_LOG_ERROR; {ex.GetType().Name}: {ex.Message}");
         }
     }
 
