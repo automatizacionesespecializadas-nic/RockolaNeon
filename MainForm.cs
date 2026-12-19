@@ -767,6 +767,13 @@ sealed class MainForm : Form, IMessageFilter
                 _totalArtists = 0;
                 Rebuild(jumpToStart: true);
             };
+            maintenance.CreditsReset += (_, _) =>
+            {
+                _credits = 0;
+                _settings = _settings with { Credits = 0 };
+                PublishNow();
+                Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+            };
             var maintenanceResult = maintenance.ShowDialog(this);
             if (maintenanceResult != DialogResult.OK)
                 return;
