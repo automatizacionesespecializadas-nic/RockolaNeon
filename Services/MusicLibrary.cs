@@ -157,6 +157,8 @@ static class MusicLibrary
     static void AddFile(string root, string path, Dictionary<string, Group> groups)
     {
         string title = Path.GetFileNameWithoutExtension(path);
+        string artist = "";
+        string album = "";
         var number = 0;
         var year = 0;
         var duration = TimeSpan.Zero;
@@ -253,7 +255,7 @@ static class MusicLibrary
             {
                 var atomStart = stream.Position;
                 var size32 = ReadUInt32BigEndian(stream);
-                Span<byte> typeBytes = stackalloc byte[4];
+                var typeBytes = new byte[4];
                 stream.ReadExactly(typeBytes);
                 var atomType = System.Text.Encoding.ASCII.GetString(typeBytes);
                 long headerSize = 8;
@@ -280,7 +282,7 @@ static class MusicLibrary
                     {
                         var childStart = stream.Position;
                         var childSize32 = ReadUInt32BigEndian(stream);
-                        Span<byte> childTypeBytes = stackalloc byte[4];
+                        var childTypeBytes = new byte[4];
                         stream.ReadExactly(childTypeBytes);
                         var childType = System.Text.Encoding.ASCII.GetString(childTypeBytes);
                         long childHeaderSize = 8;
@@ -303,7 +305,9 @@ static class MusicLibrary
                         var childEnd = childStart + (long)childSize;
                         if (childType == "mvhd")
                         {
-                            Span<byte> versionAndFlags = stackalloc byte[4];
+                            if (childEnd - stream.Position < 4)
+                                return null;
+                            var versionAndFlags = new byte[4];
                             stream.ReadExactly(versionAndFlags);
                             var version = versionAndFlags[0];
                             ulong timescale;
@@ -311,12 +315,16 @@ static class MusicLibrary
 
                             if (version == 0)
                             {
+                                if (childEnd - stream.Position < 16)
+                                    return null;
                                 stream.Position += 8;
                                 timescale = ReadUInt32BigEndian(stream);
                                 duration = ReadUInt32BigEndian(stream);
                             }
                             else if (version == 1)
                             {
+                                if (childEnd - stream.Position < 28)
+                                    return null;
                                 stream.Position += 16;
                                 timescale = ReadUInt32BigEndian(stream);
                                 duration = ReadUInt64BigEndian(stream);
