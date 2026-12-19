@@ -112,8 +112,11 @@ static class MusicLibrary
         var skippedBeforeParallel = skipped;
         var skippedInParallel = 0;
 
+        // TagLib mantiene lectores nativos/sincronizados por formato; una concurrencia
+        // alta puede bloquear todos los trabajadores en bibliotecas mixtas. Dos lectores
+        // mantienen el escaneo fluido sin saturar disco ni decodificadores.
         Parallel.For(0, uniquePaths.Length,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6) },
+            new ParallelOptions { MaxDegreeOfParallelism = 2 },
             index =>
             {
                 try
@@ -126,7 +129,7 @@ static class MusicLibrary
                 }
 
                 var count = Interlocked.Increment(ref processed);
-                if (count % 100 == 0 || count == uniquePaths.Length)
+                if (count % 25 == 0 || count == uniquePaths.Length)
                     progress?.Report(new LibraryScanProgress(uniquePaths.Length, count,
                         skippedBeforeParallel + Volatile.Read(ref skippedInParallel), "Procesando etiquetas"));
             });
