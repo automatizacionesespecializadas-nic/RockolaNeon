@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using RockolaNeon.Models;
 
 namespace RockolaNeon.Services;
@@ -74,8 +75,25 @@ static class MusicLibrary
         return new LibraryLoad { Albums = albums, Folder = root, IsDemo = false, Skipped = skipped };
     }
 
+    public static void LogImportTiming(string stage, long elapsedMs, int albums, int tracks)
+    {
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RockolaNeon");
+            Directory.CreateDirectory(folder);
+            var logPath = Path.Combine(folder, "catalog-import.log");
+            var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {stage}; elapsed_ms={elapsedMs}; albums={albums}; tracks={tracks}{Environment.NewLine}";
+            File.AppendAllText(logPath, line);
+        }
+        catch
+        {
+            // El diagnóstico nunca debe interrumpir la importación.
+        }
+    }
+
     static List<Album> Scan(string root, ref int skipped, IProgress<LibraryScanProgress>? progress = null)
     {
+        var totalTimer = Stopwatch.StartNew();
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException("La carpeta musical no está disponible.");
         var groups = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
@@ -87,6 +105,7 @@ static class MusicLibrary
             AttributesToSkip = FileAttributes.ReparsePoint
         };
 
+        var enumerationTimer = Stopwatch.StartNew();
         foreach (var file in Directory.EnumerateFiles(root, "*", options))
         {
             var extension = Path.GetExtension(file);
@@ -98,6 +117,7 @@ static class MusicLibrary
                 progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Buscando archivos"));
         }
 
+        enumerationTimer.Stop();
         progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Procesando etiquetas"));
 
         // La lectura de metadatos es el trabajo costoso. Ejecutarla con dos lectores
@@ -115,6 +135,7 @@ static class MusicLibrary
         // Copia local: el parámetro ref no puede capturarse dentro del lambda.
         var skippedBeforeParallel = skipped;
 
+        var metadataTimer = Stopwatch.StartNew();
         Parallel.For(0, uniquePaths.Length,
             new ParallelOptions { MaxDegreeOfParallelism = 2 },
             index =>
@@ -138,8 +159,10 @@ static class MusicLibrary
                 }
             });
 
+        metadataTimer.Stop();
         skipped += Volatile.Read(ref skippedInParallel);
 
+        var aggregationTimer = Stopwatch.StartNew();
         // La agregación se mantiene secuencial: no hay escrituras concurrentes
         // sobre grupos, listas de pistas ni imágenes de portada.
         foreach (var entry in entries)
@@ -179,6 +202,14 @@ static class MusicLibrary
                 Tracks = group.Tracks
             });
         }
+
+        aggregationTimer.Stop();
+        totalTimer.Stop();
+        LogImportTiming(
+            $"SCAN enumeration_ms={enumerationTimer.ElapsedMilliseconds}; metadata_ms={metadataTimer.ElapsedMilliseconds}; aggregation_ms={aggregationTimer.ElapsedMilliseconds}; skipped={skipped}; root={root}",
+            totalTimer.ElapsedMilliseconds,
+            albums.Count,
+            albums.Sum(album => album.Tracks.Count));
 
         return albums;
     }
