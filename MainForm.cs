@@ -112,9 +112,24 @@ sealed class MainForm : Form, IMessageFilter
                 IsDemo = cachedAlbums.All(album => album.IsDemo)
             };
         }
+        else if (_database.WasCatalogExplicitlyCleared())
+        {
+            // Una base vacía por decisión del usuario debe permanecer vacía al reiniciar.
+            // No volver a recorrer la carpeta musical hasta que el usuario importe manualmente.
+            var catalogFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolderPath)
+                ? _settings.MusicFolderPath
+                : MusicLibrary.ResolveFolder();
+            _library = new LibraryLoad
+            {
+                Albums = [],
+                Folder = catalogFolder,
+                IsDemo = false,
+                Skipped = 0
+            };
+        }
         else
         {
-            // Solo el primer inicio o una base sin catálogo requiere descubrir archivos.
+            // Solo el primer inicio requiere descubrir archivos automáticamente.
             _library = MusicLibrary.Load(_settings.MusicFolderPath);
             if (!_library.IsDemo && _library.Albums.Count > 0)
                 _database.SyncCatalog(_library.Albums);
