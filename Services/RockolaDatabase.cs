@@ -15,7 +15,12 @@ sealed record RockolaSettings(
     decimal PricePerCredit,
     decimal BarOwnerPercent,
     int IdleRandomMinutes,
-    int IdleAlbumShuffleSeconds);
+    int IdleAlbumShuffleSeconds,
+    bool LogPlaybackEvents,
+    bool LogQueueEvents,
+    bool LogCreditEvents,
+    bool LogIdleEvents,
+    bool LogErrorEvents);
 
 sealed record ConsumptionReport(int Tracks, int Credits, decimal Equivalent);
 
@@ -145,6 +150,11 @@ sealed class RockolaDatabase
         SetDefault(connection, "BarOwnerPercent", "50");
         SetDefault(connection, "IdleRandomMinutes", "5");
         SetDefault(connection, "IdleAlbumShuffleSeconds", "3");
+        SetDefault(connection, "LogPlaybackEvents", "1");
+        SetDefault(connection, "LogQueueEvents", "1");
+        SetDefault(connection, "LogCreditEvents", "1");
+        SetDefault(connection, "LogIdleEvents", "1");
+        SetDefault(connection, "LogErrorEvents", "1");
 
         if (ReadSetting(connection, "LedgerInitialized", "0") != "1")
         {
@@ -202,7 +212,12 @@ sealed class RockolaDatabase
             ReadDecimal(connection, "PricePerCredit", 5m),
             ReadDecimal(connection, "BarOwnerPercent", 50m),
             Math.Clamp(ReadInt(connection, "IdleRandomMinutes", 5), 1, 180),
-            Math.Clamp(ReadInt(connection, "IdleAlbumShuffleSeconds", 3), 1, 60));
+            Math.Clamp(ReadInt(connection, "IdleAlbumShuffleSeconds", 3), 1, 60),
+            ReadBool(connection, "LogPlaybackEvents", true),
+            ReadBool(connection, "LogQueueEvents", true),
+            ReadBool(connection, "LogCreditEvents", true),
+            ReadBool(connection, "LogIdleEvents", true),
+            ReadBool(connection, "LogErrorEvents", true));
     }
 
     int ReadInt(SqliteConnection connection, string key, int fallback)
@@ -210,6 +225,9 @@ sealed class RockolaDatabase
         var raw = ReadSetting(connection, key, fallback.ToString());
         return int.TryParse(raw, out var value) ? Math.Max(0, value) : fallback;
     }
+
+    bool ReadBool(SqliteConnection connection, string key, bool fallback) =>
+        ReadSetting(connection, key, fallback ? "1" : "0") == "1";
 
     decimal ReadDecimal(SqliteConnection connection, string key, decimal fallback)
     {
@@ -240,6 +258,11 @@ sealed class RockolaDatabase
         WriteSetting(connection, "BarOwnerPercent", Math.Clamp(settings.BarOwnerPercent, 0m, 100m).ToString(System.Globalization.CultureInfo.InvariantCulture), transaction);
         WriteSetting(connection, "IdleRandomMinutes", Math.Clamp(settings.IdleRandomMinutes, 1, 180).ToString(), transaction);
         WriteSetting(connection, "IdleAlbumShuffleSeconds", Math.Clamp(settings.IdleAlbumShuffleSeconds, 1, 60).ToString(), transaction);
+        WriteSetting(connection, "LogPlaybackEvents", settings.LogPlaybackEvents ? "1" : "0", transaction);
+        WriteSetting(connection, "LogQueueEvents", settings.LogQueueEvents ? "1" : "0", transaction);
+        WriteSetting(connection, "LogCreditEvents", settings.LogCreditEvents ? "1" : "0", transaction);
+        WriteSetting(connection, "LogIdleEvents", settings.LogIdleEvents ? "1" : "0", transaction);
+        WriteSetting(connection, "LogErrorEvents", settings.LogErrorEvents ? "1" : "0", transaction);
         transaction.Commit();
     }
 
