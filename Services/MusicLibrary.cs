@@ -164,27 +164,40 @@ static class MusicLibrary
         var duration = TimeSpan.Zero;
         byte[]? picture = null;
 
-        try
+        // TagLibSharp 2.3.0 puede tardar indefinidamente al recorrer cajas/átomos
+        // de contenedores ISO-BMFF (MP4/M4A/MOV/3GP) grandes o malformados.
+        // Para esos formatos usamos nombre de archivo + jerarquía de carpetas:
+        // el archivo se cataloga sin bloquear el arranque por lectura de metadatos.
+        var extension = Path.GetExtension(path);
+        var requiresSafeFallback = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
+        if (!requiresSafeFallback)
         {
-            using var tags = TagLib.File.Create(path);
-            if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
-                title = tags.Tag.Title.Trim();
-            if (tags.Tag.Performers is { Length: > 0 })
-                artist = string.Join(", ", tags.Tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p))).Trim();
-            if (!string.IsNullOrWhiteSpace(tags.Tag.Album))
-                album = tags.Tag.Album.Trim();
-            if (tags.Tag.Track > 0)
-                number = (int)tags.Tag.Track;
-            if (tags.Tag.Year > 0)
-                year = (int)tags.Tag.Year;
-            if (tags.Properties.Duration > TimeSpan.Zero)
-                duration = tags.Properties.Duration;
-            if (tags.Tag.Pictures is { Length: > 0 })
-                picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
-        }
-        catch
-        {
-            // Algunos contenedores de video no exponen etiquetas compatibles; el archivo sigue en el catálogo.
+            try
+            {
+                using var tags = TagLib.File.Create(path);
+                if (!string.IsNullOrWhiteSpace(tags.Tag.Title))
+                    title = tags.Tag.Title.Trim();
+                if (tags.Tag.Performers is { Length: > 0 })
+                    artist = string.Join(", ", tags.Tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p))).Trim();
+                if (!string.IsNullOrWhiteSpace(tags.Tag.Album))
+                    album = tags.Tag.Album.Trim();
+                if (tags.Tag.Track > 0)
+                    number = (int)tags.Tag.Track;
+                if (tags.Tag.Year > 0)
+                    year = (int)tags.Tag.Year;
+                if (tags.Properties.Duration > TimeSpan.Zero)
+                    duration = tags.Properties.Duration;
+                if (tags.Tag.Pictures is { Length: > 0 })
+                    picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
+            }
+            catch
+            {
+                // Si las etiquetas no se pueden leer, el archivo sigue en el catálogo.
+            }
         }
 
         var directory = Path.GetDirectoryName(path) ?? root;
