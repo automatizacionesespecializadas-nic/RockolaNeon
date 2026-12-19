@@ -63,6 +63,7 @@ sealed class MaintenanceForm : Form
 
     public RockolaSettings Settings { get; private set; }
     public LibraryLoad? ImportedLibrary { get; private set; }
+    public bool CatalogWasCleared { get; private set; }
 
     public MaintenanceForm(RockolaSettings settings, RockolaDatabase database)
     {
@@ -624,6 +625,7 @@ sealed class MaintenanceForm : Form
         try
         {
             _database.ClearCatalog();
+            CatalogWasCleared = true;
             ImportedLibrary?.DisposeCovers();
             ImportedLibrary = new LibraryLoad
             {
@@ -636,11 +638,9 @@ sealed class MaintenanceForm : Form
             _scanSummary.Text = "CATÁLOGO LIMPIADO · La configuración, los créditos y la contabilidad se conservaron.";
             _scanProgress.Value = 0;
             _scanProgress.Visible = false;
-            MessageBox.Show(this, "El catálogo quedó vacío. Al cerrar Mantenimiento se actualizará la pantalla principal. " +
+            MessageBox.Show(this, "El catálogo quedó vacío. Mantenimiento permanecerá abierto. " +
                 "Ya puedes volver a seleccionar la carpeta y procesar la biblioteca.",
                 "Catálogo limpiado", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            DialogResult = DialogResult.OK;
-            Close();
         }
         catch (Exception ex)
         {
