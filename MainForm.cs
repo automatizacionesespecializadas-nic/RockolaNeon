@@ -90,16 +90,35 @@ sealed class MainForm : Form, IMessageFilter
         _database = new RockolaDatabase();
         _settings = _database.LoadSettings();
         _credits = _settings.Credits;
-        _library = MusicLibrary.Load(_settings.MusicFolderPath);
-        // Persistir la carpeta efectiva (absoluta) para que el siguiente inicio
-        // use exactamente la misma ubicación, incluso cuando se cargue el catálogo demo.
+        // Primero recuperar el catálogo SQLite: no escanear carpetas ni leer cabeceras
+        // multimedia si ya existe un catálogo persistido.
+        var cachedAlbums = _database.LoadCatalog();
+        if (cachedAlbums.Count > 0)
+        {
+            var catalogFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolderPath)
+                ? _settings.MusicFolderPath
+                : MusicLibrary.ResolveFolder();
+            _library = new LibraryLoad
+            {
+                Albums = cachedAlbums,
+                Folder = catalogFolder,
+                IsDemo = cachedAlbums.All(album => album.IsDemo)
+            };
+        }
+        else
+        {
+            // Solo el primer inicio o una base sin catálogo requiere descubrir archivos.
+            _library = MusicLibrary.Load(_settings.MusicFolderPath);
+            if (!_library.IsDemo && _library.Albums.Count > 0)
+                _database.SyncCatalog(_library.Albums);
+        }
+
+        // Mantener persistida la carpeta efectiva sin reconstruir el catálogo.
         if (!string.Equals(_settings.MusicFolderPath, _library.Folder, StringComparison.OrdinalIgnoreCase))
         {
             _database.SaveMusicFolderPath(_library.Folder);
             _settings = _settings with { MusicFolderPath = _library.Folder };
         }
-        if (!_library.IsDemo && _library.Albums.Count > 0)
-            _database.SyncCatalog(_library.Albums);
         _matrix.CompanyName = _settings.CompanyName;
         _matrix.VenueName = _settings.VenueName;
         _albumCarousel.CompanyName = _settings.CompanyName;
