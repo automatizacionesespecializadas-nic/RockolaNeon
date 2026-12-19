@@ -36,7 +36,6 @@ sealed class MainForm : Form, IMessageFilter
     readonly List<QueueItem> _priorityQueue = [];
     QueueItem? _currentPriority;
     int _credits;
-    bool _isRandomPlayback;
     bool _idleAlbumDisplayActive;
     QueueItem? _randomItem;
     QueueItem? _startingQueueItem;
@@ -1030,7 +1029,7 @@ sealed class MainForm : Form, IMessageFilter
         _error = null;
         SavePlaybackSession();
 
-        if (CurrentItem == null && !_isRandomPlayback)
+        if (CurrentItem == null && !IsFreePlayback)
         {
             _queuePos = 0;
             StartQueue();
@@ -1070,7 +1069,7 @@ sealed class MainForm : Form, IMessageFilter
         _error = null;
         SavePlaybackSession();
 
-        if (CurrentItem == null && !_isRandomPlayback)
+        if (CurrentItem == null && !IsFreePlayback)
         {
             _currentPriority = _priorityQueue[0];
             _priorityQueue.RemoveAt(0);
@@ -1098,6 +1097,8 @@ sealed class MainForm : Form, IMessageFilter
     }
 
     int AvailableCredits => Math.Max(0, _credits - ReservedCredits);
+
+    bool IsFreePlayback => _randomItem?.Origin == PlaybackOrigin.Free;
 
     QueueItem? CurrentItem => _currentPriority ??
         (_queuePos >= 0 && _queuePos < _queue.Count ? _queue[_queuePos] : null);
@@ -1354,7 +1355,7 @@ sealed class MainForm : Form, IMessageFilter
             return;
         try
         {
-            if (_isRandomPlayback)
+            if (IsFreePlayback)
                 BeginInvoke(FinishRandomPlayback);
             else
                 BeginInvoke(AdvanceQueue);
@@ -1432,7 +1433,7 @@ sealed class MainForm : Form, IMessageFilter
 
     void SavePlaybackSession()
     {
-        if (_isRandomPlayback)
+        if (IsFreePlayback)
             return;
         var json = SerializePlaybackSession();
         if (string.IsNullOrEmpty(json))
@@ -1554,7 +1555,7 @@ sealed class MainForm : Form, IMessageFilter
         // bloquean la música gratuita; solo se registra por qué no puede arrancar.
         var blockers = new List<string>();
         if (_overlay) blockers.Add("BUSCADOR_ABIERTO");
-        if (_isRandomPlayback) blockers.Add("YA_HAY_REPRODUCCION_GRATUITA");
+        if (IsFreePlayback) blockers.Add("YA_HAY_REPRODUCCION_GRATUITA");
         if (CurrentItem != null) blockers.Add("HAY_PISTA_ACTUAL");
         if (_audio.IsPlaying) blockers.Add("REPRODUCTOR_ACTIVO");
         if (_audio.IsPaused) blockers.Add("REPRODUCTOR_PAUSADO");
@@ -1626,14 +1627,13 @@ sealed class MainForm : Form, IMessageFilter
             HideVideoOutput();
         }
 
-        _isRandomPlayback = true;
+        selected.Origin = PlaybackOrigin.Free;
         _randomItem = selected;
         _startingQueueItem = null;
         _error = _audio.Play(selected.Track);
         if (_error != null)
         {
             WriteIdlePlaybackDiagnostic($"FALLO_AUDIO; {_error}");
-            _isRandomPlayback = false;
             _randomItem = null;
             HideVideoOutput();
             _lastUserActivity = DateTime.UtcNow;
@@ -1650,7 +1650,6 @@ sealed class MainForm : Form, IMessageFilter
         {
             WriteIdlePlaybackDiagnostic($"FALLO_REGISTRO; {ex.GetType().Name}: {ex.Message}");
             _audio.Stop();
-            _isRandomPlayback = false;
             _randomItem = null;
             HideVideoOutput();
             _error = $"NO SE PUDO REGISTRAR LA REPRODUCCIÓN ALEATORIA · {ex.Message}";
@@ -1666,9 +1665,8 @@ sealed class MainForm : Form, IMessageFilter
 
     void FinishRandomPlayback()
     {
-        if (!_isRandomPlayback)
+        if (!IsFreePlayback)
             return;
-        _isRandomPlayback = false;
         _randomItem = null;
         _lastUserActivity = DateTime.UtcNow;
 
@@ -1715,7 +1713,7 @@ sealed class MainForm : Form, IMessageFilter
 
     void UpdatePlaybackPanelRotation()
     {
-        var current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
+        var current = CurrentItem ?? (IsFreePlayback ? _randomItem : null);
         var next = NextItem;
         var now = DateTime.UtcNow;
 
@@ -1747,7 +1745,7 @@ sealed class MainForm : Form, IMessageFilter
 
     void PublishNow(float? glow = null)
     {
-        QueueItem? current = CurrentItem ?? (_isRandomPlayback ? _randomItem : null);
+        QueueItem? current = CurrentItem ?? (IsFreePlayback ? _randomItem : null);
         QueueItem? next = NextItem;
         var duration = current?.Track.Duration ?? TimeSpan.Zero;
         if (_audio.Length > TimeSpan.Zero)
