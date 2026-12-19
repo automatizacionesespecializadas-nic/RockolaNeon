@@ -189,8 +189,6 @@ static class MusicLibrary
                     number = (int)tags.Tag.Track;
                 if (tags.Tag.Year > 0)
                     year = (int)tags.Tag.Year;
-                if (tags.Properties.Duration > TimeSpan.Zero)
-                    duration = tags.Properties.Duration;
                 if (tags.Tag.Pictures is { Length: > 0 })
                     picture = tags.Tag.Pictures[0].Data.Data?.ToArray();
             }
