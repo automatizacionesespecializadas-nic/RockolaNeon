@@ -245,46 +245,62 @@ static class MusicLibrary
     // ISO-BMFF usa mvhd para evitar bloqueos de TagLib en contenedores MP4/M4A/MOV.
     // Lectura de duración de bajo costo: solo cabeceras/índices pequeños.
     // No se usa TagLib durante la importación para evitar abrir y analizar cada medio.
+    // Recupera duración sin consultar etiquetas para nombres, artista, álbum o pista.
+    // Para formatos ISO-BMFF se conserva el lector mvhd seguro; para el resto,
+    // se prueban lectores rápidos y TagLib ReadStyle.None como respaldo general.
     static TimeSpan ReadTrackDuration(string path)
     {
         var extension = Path.GetExtension(path);
+        var isIsoBmff = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase);
+
+        if (isIsoBmff)
+        {
+            try
+            {
+                return ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
+            }
+            catch
+            {
+                return TimeSpan.Zero;
+            }
+        }
+
+        // Los lectores directos son preferidos por velocidad, pero un resultado
+        // cero/no reconocido no debe impedir el respaldo general de TagLib.
         try
         {
-            if (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".3gp", StringComparison.OrdinalIgnoreCase))
-                return ReadIsoBmffDuration(path) ?? TimeSpan.Zero;
-
+            TimeSpan duration = TimeSpan.Zero;
             if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
-                return ReadWaveDuration(path);
+                duration = ReadWaveDuration(path);
+            else if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase))
+                duration = ReadFlacDuration(path);
+            else if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+                duration = ReadMp3Duration(path);
 
-            if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase))
-                return ReadFlacDuration(path);
-
-            if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
-                return ReadMp3Duration(path);
+            if (duration > TimeSpan.Zero)
+                return duration;
         }
         catch
         {
-            // Un archivo no reconocido o dañado no debe detener la importación.
+            // Se intenta el lector general si el lector rápido no reconoce el archivo.
         }
 
-        // Respaldo limitado a formatos sin lector directo; se elimina Average,
-        // que era la ruta más costosa y se ejecutaba después de cada fallo.
         try
         {
             using var media = TagLib.File.Create(path, TagLib.ReadStyle.None);
-            if (media.Properties is { } properties && properties.Duration > TimeSpan.Zero)
-                return properties.Duration;
+            return media.Properties?.Duration > TimeSpan.Zero
+                ? media.Properties.Duration
+                : TimeSpan.Zero;
         }
         catch
         {
-            // Si el formato no expone duración, permanece en 0:00 sin frenar el catálogo.
+            // Un formato no compatible o un archivo dañado no detiene el escaneo.
+            return TimeSpan.Zero;
         }
-
-        return TimeSpan.Zero;
     }
 
     static TimeSpan ReadWaveDuration(string path)
