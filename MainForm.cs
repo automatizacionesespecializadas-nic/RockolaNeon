@@ -87,7 +87,11 @@ sealed class MainForm : Form, IMessageFilter
         Font = Palette.Body;
         DoubleBuffered = true;
         Deactivate += (_, _) => ResetArrowState();
-        Activated += (_, _) => BindSelection();
+        Activated += (_, _) =>
+        {
+            RefreshCreditsFromDatabase();
+            BindSelection();
+        };
 
         _database = new RockolaDatabase();
         _settings = _database.LoadSettings();
@@ -97,6 +101,12 @@ sealed class MainForm : Form, IMessageFilter
         var cachedAlbums = _database.LoadCatalog();
         if (cachedAlbums.Count > 0)
         {
+            // Los catálogos previos pueden conservar DurationMs=0 aunque el lector ya esté corregido.
+            // Recalcular solo esas pistas y persistir la reparación, sin releer el resto de la biblioteca.
+            var repairedDurations = MusicLibrary.RefreshMissingDurations(cachedAlbums);
+            if (repairedDurations > 0)
+                _database.SyncCatalog(cachedAlbums);
+
             var catalogFolder = !string.IsNullOrWhiteSpace(_settings.MusicFolderPath)
                 ? _settings.MusicFolderPath
                 : MusicLibrary.ResolveFolder();
@@ -747,6 +757,8 @@ sealed class MainForm : Form, IMessageFilter
 
     void OpenMaintenance()
     {
+        // SQLite es la fuente de verdad: no volver a guardar un saldo en memoria obsoleto.
+        RefreshCreditsFromDatabase();
         _timer.Stop();
         try
         {
@@ -771,14 +783,7 @@ sealed class MainForm : Form, IMessageFilter
             {
                 _credits = 0;
                 _settings = _settings with { Credits = 0 };
-                var availableCredits = AvailableCredits;
-                _matrix.Credits = availableCredits;
-                _albumCarousel.Credits = availableCredits;
-                _matrix.Invalidate();
-                _albumCarousel.Invalidate();
-                PublishNow();
-                _now.Invalidate();
-                Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+                RefreshCreditDisplays();
             };
             var maintenanceResult = maintenance.ShowDialog(this);
             if (maintenanceResult != DialogResult.OK)
@@ -976,8 +981,7 @@ sealed class MainForm : Form, IMessageFilter
         _settings = _settings with { Credits = _credits };
         WriteCreditLog($"CREDITO_AGREGADO; saldo_anterior={newBalance - 1}; saldo_nuevo={newBalance};");
         _error = null;
-        PublishNow();
-        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+        RefreshCreditDisplays();
     }
 
     void EnqueueSelectedTrack()
@@ -1111,6 +1115,36 @@ sealed class MainForm : Form, IMessageFilter
                     reserved += _queue[i].Cost;
             return reserved;
         }
+    }
+
+    void RefreshCreditsFromDatabase()
+    {
+        try
+        {
+            var persistedCredits = _database.LoadSettings().Credits;
+            if (_credits == persistedCredits)
+                return;
+
+            _credits = persistedCredits;
+            _settings = _settings with { Credits = persistedCredits };
+            RefreshCreditDisplays();
+        }
+        catch (Exception ex)
+        {
+            WriteErrorLog($"NO SE PUDO ACTUALIZAR EL SALDO DESDE SQLITE; error={ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    void RefreshCreditDisplays()
+    {
+        var availableCredits = AvailableCredits;
+        _matrix.Credits = availableCredits;
+        _albumCarousel.Credits = availableCredits;
+        _matrix.Invalidate();
+        _albumCarousel.Invalidate();
+        PublishNow();
+        _now.Invalidate();
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
     }
 
     int AvailableCredits => Math.Max(0, _credits - ReservedCredits);
