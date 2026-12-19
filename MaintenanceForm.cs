@@ -57,6 +57,12 @@ sealed class MaintenanceForm : Form
     readonly TabPage _configurationTab = new() { Text = "CONFIGURACIÓN" };
     readonly TabPage _dashboardTab = new() { Text = "DASHBOARD" };
     readonly TabPage _soundIntelligenceTab = new() { Text = "SOUND INTELLIGENCE" };
+    readonly TabPage _troubleshootingTab = new() { Text = "TROUBLESHOOTING" };
+    readonly CheckBox _logPlayback = new();
+    readonly CheckBox _logQueues = new();
+    readonly CheckBox _logCredits = new();
+    readonly CheckBox _logIdle = new();
+    readonly CheckBox _logErrors = new();
     readonly Button _saveButton = new();
     readonly Button _cancelButton = new();
     TabPage _activeTab = null!;
@@ -90,6 +96,7 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
+        _tabs.TabPages.Add(_troubleshootingTab);
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
         {
@@ -191,6 +198,8 @@ sealed class MaintenanceForm : Form
         BuildReportDashboard();
         _soundIntelligenceTab.BackColor = Color.Black;
         _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill, BackColor = Color.Black });
+        _troubleshootingTab.BackColor = Color.Black;
+        BuildTroubleshootingTab(settings);
 
         Controls.Add(new Label { Text = $"Saldo actual de créditos: {settings.Credits:N0}",
             ForeColor = Palette.Green, Font = Palette.BodyBold, AutoSize = false,
@@ -204,6 +213,50 @@ sealed class MaintenanceForm : Form
         _cancelButton.DialogResult = DialogResult.Cancel; Controls.Add(_cancelButton);
         AcceptButton = _saveButton; CancelButton = _cancelButton;
         Shown += (_, _) => _company.Focus();
+    }
+
+    void BuildTroubleshootingTab(RockolaSettings settings)
+    {
+        _activeTab = _troubleshootingTab;
+        AddLabel("REGISTROS DE DIAGNÓSTICO", 48, 28);
+        AddLabel("Activa únicamente los eventos que quieras guardar. Cada categoría genera su propio archivo.", 48, 62);
+        AddLabel(@"UBICACIÓN: %LOCALAPPDATA%\\RockolaNeon", 48, 94);
+
+        ConfigureLogCheckbox(_logPlayback, "REPRODUCCIÓN", settings.LogPlaybackEvents, 140,
+            "Inicio y fin de canciones FREE, NORMAL y VIP, con artista, álbum y pista.");
+        ConfigureLogCheckbox(_logQueues, "COLAS", settings.LogQueueEvents, 220,
+            "Solicitudes recibidas, prioridad, cantidad pendiente y orden de atención.");
+        ConfigureLogCheckbox(_logCredits, "CRÉDITOS", settings.LogCreditEvents, 300,
+            "Validaciones, rechazos y descuentos efectuados al comenzar una pista pagada.");
+        ConfigureLogCheckbox(_logIdle, "REPOSO / GRATUITA", settings.LogIdleEvents, 380,
+            "Temporizador de reposo, bloqueos, selección e inicio de reproducción gratuita.");
+        ConfigureLogCheckbox(_logErrors, "ERRORES", settings.LogErrorEvents, 460,
+            "Fallos de reproducción, registro, recuperación y excepciones relevantes.");
+    }
+
+    void ConfigureLogCheckbox(CheckBox checkbox, string title, bool enabled, int y, string description)
+    {
+        checkbox.Text = title;
+        checkbox.Checked = enabled;
+        checkbox.AutoSize = false;
+        checkbox.Bounds = new Rectangle(60, y, 360, 42);
+        checkbox.BackColor = Color.Black;
+        checkbox.ForeColor = Palette.Cyan;
+        checkbox.Font = Palette.BodyBold;
+        checkbox.FlatStyle = FlatStyle.Flat;
+        checkbox.FlatAppearance.BorderColor = Palette.Muted;
+        checkbox.TabStop = true;
+        _troubleshootingTab.Controls.Add(checkbox);
+
+        _troubleshootingTab.Controls.Add(new Label
+        {
+            Text = description,
+            Bounds = new Rectangle(440, y + 2, 680, 40),
+            BackColor = Color.Black,
+            ForeColor = Palette.Muted,
+            Font = Palette.Small,
+            TextAlign = ContentAlignment.MiddleLeft
+        });
     }
 
     void DrawMaintenanceTab(object? sender, DrawItemEventArgs e)
@@ -670,7 +723,12 @@ sealed class MaintenanceForm : Form
             PricePerCredit = _pricePerCredit.Value,
             BarOwnerPercent = _barOwnerPercent.Value,
             IdleRandomMinutes = (int)_idleRandomMinutes.Value,
-            IdleAlbumShuffleSeconds = (int)_idleAlbumShuffleSeconds.Value };
+            IdleAlbumShuffleSeconds = (int)_idleAlbumShuffleSeconds.Value,
+            LogPlaybackEvents = _logPlayback.Checked,
+            LogQueueEvents = _logQueues.Checked,
+            LogCreditEvents = _logCredits.Checked,
+            LogIdleEvents = _logIdle.Checked,
+            LogErrorEvents = _logErrors.Checked };
         DialogResult = DialogResult.OK; Close();
     }
 
