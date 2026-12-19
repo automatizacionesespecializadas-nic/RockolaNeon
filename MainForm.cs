@@ -921,6 +921,14 @@ sealed class MainForm : Form, IMessageFilter
         _trackIndex = Math.Clamp(_trackIndex, 0, album.Tracks.Count - 1);
         var track = album.Tracks[_trackIndex];
 
+        // Rechazar video antes de abrir NORMAL/VIP o reservar créditos.
+        if (track.IsVideo && !HasSecondaryScreen())
+        {
+            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+            PublishNow();
+            return;
+        }
+
         var normalCost = track.IsVideo ? _settings.NormalVideoCreditCost : _settings.NormalAudioCreditCost;
         var vipCost = track.IsVideo ? _settings.VipVideoCreditCost : _settings.VipAudioCreditCost;
         var availableCredits = AvailableCredits;
@@ -937,16 +945,6 @@ sealed class MainForm : Form, IMessageFilter
             track.Title, track.Artist, track.MediaLabel, availableCredits, normalCost, vipCost);
         if (confirmation.ShowDialog(this) != DialogResult.OK)
             return;
-
-        // La modalidad NORMAL/VIP se ofrece para cualquier medio.
-        // Validar la segunda pantalla después de la elección evita bloquear
-        // el diálogo de video/karaoke antes de que el usuario pueda solicitarlo.
-        if (track.IsVideo && !HasSecondaryScreen())
-        {
-            _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
-            PublishNow();
-            return;
-        }
 
         if (confirmation.IsVip)
             EnqueuePriority(album, track);
@@ -1061,7 +1059,50 @@ sealed class MainForm : Form, IMessageFilter
         {
             if (!TryShowVideoOutput())
             {
-                _error = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+                const string warning = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
+
+                // Una pista no cobrada que perdió su pantalla se rechaza:
+                // nunca debe quedarse como CurrentItem bloqueando el audio.
+                if (current.Charged)
+                {
+                    _error = "RECUPERACIÓN PENDIENTE: CONECTA EL SEGUNDO MONITOR PARA REANUDAR EL VIDEO";
+                    PublishNow();
+                    return;
+                }
+
+                _error = warning;
+                if (_currentPriority != null)
+                    _currentPriority = null;
+                else if (_queuePos >= 0 && _queuePos < _queue.Count)
+                    _queue.RemoveAt(_queuePos);
+                else
+                {
+                    PublishNow();
+                    return;
+                }
+
+                // Las solicitudes VIP conservan su prioridad; si no hay VIP,
+                // continúa la siguiente pista normal en su posición actual.
+                if (_priorityQueue.Count > 0)
+                {
+                    _currentPriority = _priorityQueue[0];
+                    _priorityQueue.RemoveAt(0);
+                }
+                else if (_queuePos < 0 || _queuePos >= _queue.Count)
+                {
+                    _queue.Clear();
+                    _priorityQueue.Clear();
+                    _currentPriority = null;
+                    _queuePos = -1;
+                    _database.ClearPlaybackSession();
+                    _tracks.NowPlaying = null;
+                    _tracks.Invalidate();
+                    PublishNow();
+                    return;
+                }
+
+                StartQueue();
+                _error = warning;
                 PublishNow();
                 return;
             }
@@ -1332,12 +1373,8 @@ sealed class MainForm : Form, IMessageFilter
             _queuePos = _currentPriority == null ? 0 : 0;
             // AudioEngine.Play siempre comienza desde cero: el cliente escucha la pista completa.
             // Charged se conserva para impedir un segundo débito de la misma reproducción.
-            if (current.Track.IsVideo && !TryShowVideoOutput())
-            {
-                _error = "RECUPERACIÓN PENDIENTE: CONECTA EL SEGUNDO MONITOR PARA REANUDAR EL VIDEO";
-                PublishNow();
-                return;
-            }
+            // StartQueue valida la pantalla y descarta videos no cobrados que no puedan salir,
+            // sin dejar bloqueada la cola normal. Los ya cobrados quedan pendientes de monitor.
             if (!current.Track.IsVideo)
                 HideVideoOutput();
 
