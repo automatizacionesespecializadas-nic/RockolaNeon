@@ -99,24 +99,51 @@ static class MusicLibrary
         }
 
         progress?.Report(new LibraryScanProgress(mediaFiles.Count, 0, skipped, "Procesando etiquetas"));
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var processed = 0;
-        foreach (var path in mediaFiles)
-        {
-            try
-            {
-                var normalizedPath = Path.GetFullPath(path);
-                if (!seenPaths.Add(normalizedPath)) { skipped++; processed++; continue; }
-                AddFile(root, normalizedPath, groups);
-            }
-            catch
-            {
-                skipped++;
-            }
 
-            processed++;
-            if (processed % 20 == 0 || processed == mediaFiles.Count)
-                progress?.Report(new LibraryScanProgress(mediaFiles.Count, processed, skipped, "Procesando etiquetas"));
+        // La lectura de metadatos es el trabajo costoso. Ejecutarla con dos lectores
+        // evita el recorrido estrictamente secuencial sin provocar los bloqueos de
+        // TagLib que aparecieron con concurrencias mayores.
+        var uniquePaths = mediaFiles
+            .Select(static path => Path.GetFullPath(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        skipped += mediaFiles.Count - uniquePaths.Length;
+
+        var entries = new ScanEntry?[uniquePaths.Length];
+        var processed = 0;
+        var skippedInParallel = 0;
+
+        Parallel.For(0, uniquePaths.Length,
+            new ParallelOptions { MaxDegreeOfParallelism = 2 },
+            index =>
+            {
+                try
+                {
+                    entries[index] = ReadFile(root, uniquePaths[index]);
+                }
+                catch
+                {
+                    Interlocked.Increment(ref skippedInParallel);
+                }
+
+                var count = Interlocked.Increment(ref processed);
+                if (count % 25 == 0 || count == uniquePaths.Length)
+                {
+                    progress?.Report(new LibraryScanProgress(
+                        uniquePaths.Length, count,
+                        skipped + Volatile.Read(ref skippedInParallel),
+                        "Procesando etiquetas"));
+                }
+            });
+
+        skipped += Volatile.Read(ref skippedInParallel);
+
+        // La agregación se mantiene secuencial: no hay escrituras concurrentes
+        // sobre grupos, listas de pistas ni imágenes de portada.
+        foreach (var entry in entries)
+        {
+            if (entry != null)
+                AddFile(entry, groups);
         }
 
         var albums = new List<Album>();
@@ -154,19 +181,25 @@ static class MusicLibrary
         return albums;
     }
 
-    static void AddFile(string root, string path, Dictionary<string, Group> groups)
+    sealed record ScanEntry(
+        string Path, string Title, string Artist, string Album, string AlbumDirectory,
+        int Number, int Year, TimeSpan Duration, bool IsVideo);
+
+    static ScanEntry ReadFile(string root, string path)
     {
-        string title = Path.GetFileNameWithoutExtension(path);
-        string artist = "";
-        string album = "";
+        var title = Path.GetFileNameWithoutExtension(path);
         var number = 0;
         var year = 0;
         var duration = TimeSpan.Zero;
+        var extension = Path.GetExtension(path);
+        var isVideo = VideoExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+
+        // La estructura Artista/Álbum se resuelve una sola vez por archivo.
+        var directory = Path.GetDirectoryName(path) ?? root;
+        var hierarchy = ResolveArtistAlbum(root, directory);
 
         // TagLibSharp 2.3.0 puede bloquearse con ciertos contenedores ISO-BMFF.
-        // En MP4/M4V/M4A/MOV/3GP leemos únicamente el átomo mvhd con acceso
-        // secuencial acotado; así conservamos la duración real sin abrir TagLib.
-        var extension = Path.GetExtension(path);
+        // Para esos formatos leemos únicamente mvhd; los demás usan TagLib.
         var requiresSafeFallback = extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ||
@@ -187,8 +220,6 @@ static class MusicLibrary
                     number = (int)tags.Tag.Track;
                 if (tags.Tag.Year > 0)
                     year = (int)tags.Tag.Year;
-                // Algunos archivos son aceptados por TagLib pero no exponen Properties.
-                // No permitir que un metadato incompleto detenga todo el escaneo.
                 if (tags.Properties is { } properties)
                     duration = properties.Duration;
             }
@@ -198,50 +229,51 @@ static class MusicLibrary
             }
         }
 
-        var directory = Path.GetDirectoryName(path) ?? root;
-        var hierarchy = ResolveArtistAlbum(root, directory);
-        var albumDirectory = hierarchy.AlbumDirectory;
-        // La estructura de carpetas es la fuente principal; las etiquetas solo completan
-        // los datos cuando el archivo está fuera de una jerarquía Artista/Álbum reconocible.
-        if (!string.IsNullOrWhiteSpace(hierarchy.Artist))
-            artist = hierarchy.Artist;
-        else if (string.IsNullOrWhiteSpace(artist))
-            artist = "Artista desconocido";
+        return new ScanEntry(
+            path,
+            title.Trim().ToUpperInvariant(),
+            (hierarchy.Artist ?? "Artista desconocido").Trim().ToUpperInvariant(),
+            (hierarchy.Album ?? "Sencillos").Trim().ToUpperInvariant(),
+            hierarchy.AlbumDirectory,
+            number,
+            year,
+            duration,
+            isVideo);
+    }
 
-        if (!string.IsNullOrWhiteSpace(hierarchy.Album))
-            album = hierarchy.Album;
-        else if (string.IsNullOrWhiteSpace(album))
-            album = "Sencillos";
-
-        // El catálogo usa una presentación uniforme, sin alterar nombres físicos del disco.
-        artist = artist.Trim().ToUpperInvariant();
-        album = album.Trim().ToUpperInvariant();
-        title = title.Trim().ToUpperInvariant();
-
-        var key = artist + "\u001f" + album;
+    static void AddFile(ScanEntry entry, Dictionary<string, Group> groups)
+    {
+        var key = entry.Artist + "\u001f" + entry.Album;
         if (!groups.TryGetValue(key, out var group))
         {
-            group = new Group { Artist = artist, Title = album, Year = year };
+            group = new Group
+            {
+                Artist = entry.Artist,
+                Title = entry.Album,
+                Year = entry.Year
+            };
             groups.Add(key, group);
         }
 
-        if (group.Year == 0 && year > 0)
-            group.Year = year;
+        if (group.Year == 0 && entry.Year > 0)
+            group.Year = entry.Year;
+
         if (!group.CoverChecked)
         {
-            group.Cover = LoadFolderCover(albumDirectory);
+            group.Cover = LoadFolderCover(entry.AlbumDirectory);
             group.CoverChecked = true;
         }
+
         group.Tracks.Add(new Track
         {
-            Title = title,
-            Artist = artist,
-            AlbumTitle = album,
-            Number = number,
-            Duration = duration,
-            FilePath = path,
-            IsVideo = VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase),
-            DemoSeed = path.GetHashCode()
+            Title = entry.Title,
+            Artist = entry.Artist,
+            AlbumTitle = entry.Album,
+            Number = entry.Number,
+            Duration = entry.Duration,
+            FilePath = entry.Path,
+            IsVideo = entry.IsVideo,
+            DemoSeed = entry.Path.GetHashCode()
         });
     }
 
