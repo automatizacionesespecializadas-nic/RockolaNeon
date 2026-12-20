@@ -60,6 +60,7 @@ sealed class MaintenanceForm : Form
     readonly TabPage _soundIntelligenceTab = new() { Text = "SOUND INTELLIGENCE" };
     readonly TabPage _digitalSignageTab = new() { Text = "SEÑALIZACIÓN DIGITAL" };
     readonly TabPage _troubleshootingTab = new() { Text = "TROUBLESHOOTING" };
+    readonly TabPage _licensingTab = new() { Text = "LICENCIAMIENTO" };
     readonly CheckBox _logPlayback = new();
     readonly CheckBox _logQueues = new();
     readonly CheckBox _logCredits = new();
@@ -91,7 +92,7 @@ sealed class MaintenanceForm : Form
         _tabs.Bounds = new Rectangle(4, 4, 1184, 766);
         _tabs.Font = Palette.BodyBold;
         _tabs.SizeMode = TabSizeMode.Fixed;
-        _tabs.ItemSize = new Size(220, 50);
+        _tabs.ItemSize = new Size(190, 50);
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.Padding = new Point(12, 8);
         _tabs.BackColor = Color.Black;
@@ -101,6 +102,7 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_soundIntelligenceTab);
         _tabs.TabPages.Add(_digitalSignageTab);
         _tabs.TabPages.Add(_troubleshootingTab);
+        _tabs.TabPages.Add(_licensingTab);
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
         {
@@ -110,7 +112,8 @@ sealed class MaintenanceForm : Form
                 1 => Palette.Magenta,
                 2 => Palette.Purple,
                 3 => Palette.Green,
-                _ => Palette.Purple
+                4 => Palette.Purple,
+                _ => Palette.Cyan
             });
             FocusFirstOnSelectedTab();
         };
@@ -209,6 +212,7 @@ sealed class MaintenanceForm : Form
         _digitalSignageTab.Controls.Add(new DigitalSignageControl { Dock = DockStyle.Fill, BackColor = Color.Black });
         _troubleshootingTab.BackColor = Color.Black;
         BuildTroubleshootingTab(settings);
+        BuildLicensingTab();
 
         _creditsBalanceLabel.Text = $"Saldo actual de créditos: {settings.Credits:N0}";
         _creditsBalanceLabel.ForeColor = Palette.Green;
@@ -225,6 +229,75 @@ sealed class MaintenanceForm : Form
         _cancelButton.DialogResult = DialogResult.Cancel; Controls.Add(_cancelButton);
         AcceptButton = _saveButton; CancelButton = _cancelButton;
         Shown += (_, _) => _company.Focus();
+    }
+
+    void BuildLicensingTab()
+    {
+        _activeTab = _licensingTab;
+        _licensingTab.BackColor = Color.Black;
+        AddLabel("ACTIVACIÓN OFFLINE · REGISTRO DE ESTE EQUIPO", 48, 34);
+        _licensingTab.Controls.Add(new Label
+        {
+            Text = "La solicitud identifica esta PC y genera una huella v2 con identificadores de hardware protegidos mediante SHA-256.",
+            Bounds = new Rectangle(48, 72, 1040, 48),
+            BackColor = Color.Black,
+            ForeColor = Palette.Muted,
+            Font = Palette.Small,
+            TextAlign = ContentAlignment.MiddleLeft
+        });
+
+        var computerName = new Label
+        {
+            Text = $"NOMBRE DE EQUIPO: {HardwareFingerprintService.GetComputerName()}",
+            Bounds = new Rectangle(48, 142, 1040, 42),
+            BackColor = Color.Black,
+            ForeColor = Palette.Cyan,
+            Font = Palette.BodyBold,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        _licensingTab.Controls.Add(computerName);
+
+        var details = new Label
+        {
+            Text = "La huella se calcula al generar el archivo. El nombre de PC es informativo; la validación se realiza con los componentes de hardware.",
+            Bounds = new Rectangle(48, 202, 1040, 54),
+            BackColor = Color.Black,
+            ForeColor = Palette.Muted,
+            Font = Palette.Small,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        _licensingTab.Controls.Add(details);
+
+        var generate = MakeButton("GENERAR SOLICITUD JSON", Palette.Cyan, 48, 286, 340, 58);
+        generate.Click += (_, _) => GenerateActivationRequest();
+        _licensingTab.Controls.Add(generate);
+    }
+
+    void GenerateActivationRequest()
+    {
+        try
+        {
+            var json = ActivationRequestService.CreateJson();
+            using var dialog = new SaveFileDialog
+            {
+                Title = "Guardar solicitud de activación RockolaNeon",
+                Filter = "Solicitud RockolaNeon (*.json)|*.json",
+                FileName = $"rockolaneon-request-{Environment.MachineName}.json",
+                AddExtension = true,
+                DefaultExt = "json"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            File.WriteAllText(dialog.FileName, json, new System.Text.UTF8Encoding(false));
+            MessageBox.Show(this,
+                "Solicitud de activación generada. Envíe este JSON al operador para registrar la PC y emitir su licencia.",
+                "Solicitud lista", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "No se pudo generar la solicitud",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     void BuildTroubleshootingTab(RockolaSettings settings)
