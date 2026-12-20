@@ -18,6 +18,8 @@ sealed class DigitalSignageOutputForm : Form
     DateTime _nextRotation = DateTime.MinValue;
     DateTime _nextRefresh = DateTime.MinValue;
     string? _currentPath;
+    Screen? _targetScreen;
+    IWin32Window? _owner;
 
     public DigitalSignageOutputForm(DigitalSignageSettings settings)
     {
@@ -35,15 +37,25 @@ sealed class DigitalSignageOutputForm : Form
 
     public void ShowOnScreen(Screen screen, IWin32Window owner, DigitalSignageSettings settings)
     {
+        _targetScreen = screen;
+        _owner = owner;
         ApplySettings(settings);
         Bounds = screen.Bounds;
-        if (!Visible)
-            Show(owner);
+        if (_images.Length == 0 && DateTime.UtcNow >= _nextRefresh)
+            RefreshPlaylist(force: true);
         if (!_timer.Enabled)
             _timer.Start();
-        if (_currentPath == null)
-            RefreshPlaylist(force: true);
-        BringToFront();
+        if (_images.Length > 0 && !Visible)
+            Show(owner);
+        if (Visible)
+            BringToFront();
+    }
+
+    public void PauseOutput()
+    {
+        _timer.Stop();
+        if (Visible)
+            Hide();
     }
 
     public void ApplySettings(DigitalSignageSettings settings)
@@ -72,6 +84,12 @@ sealed class DigitalSignageOutputForm : Form
         {
             HideOutput();
             return;
+        }
+        if (!Visible && _owner != null && _targetScreen != null)
+        {
+            Bounds = _targetScreen.Bounds;
+            Show(_owner);
+            BringToFront();
         }
         if (now >= _nextRotation)
             ShowNextImage();
