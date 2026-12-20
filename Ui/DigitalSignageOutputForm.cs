@@ -87,7 +87,9 @@ sealed class DigitalSignageOutputForm : Form
                  (_currentPath == null ||
                   (DigitalSignageService.IsVideo(_currentPath) && _media == null)))
         {
-            ShowNextContent();
+            // La rotación iniciará el video desde el Timer, después de que la ventana
+            // y el VideoView estén visibles y tengan su handle nativo creado.
+            _nextRotation = DateTime.UtcNow;
         }
     }
 
