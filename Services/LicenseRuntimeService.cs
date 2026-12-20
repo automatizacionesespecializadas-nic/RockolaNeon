@@ -277,7 +277,7 @@ public static class LicenseRuntimeService
                 true,
                 TimeSpan.Zero,
                 validation.Payload?.Type),
-            ClientLicenseState.NotYetValid => EvaluateFutureLicenseDuringTrial(state, validation, nowLocal),
+            ClientLicenseState.NotYetValid => EvaluateFutureLicenseDuringTrial(state, validation),
             ClientLicenseState.Expired => new LicenseRuntimeSnapshot(
                 LicenseRuntimeState.Expired,
                 "LICENCIA VENCIDA",
@@ -304,8 +304,7 @@ public static class LicenseRuntimeService
 
     private static LicenseRuntimeSnapshot EvaluateFutureLicenseDuringTrial(
         MachineLicenseState state,
-        ClientLicenseValidation validation,
-        DateTimeOffset nowLocal)
+        ClientLicenseValidation validation)
     {
         var trial = LicenseTrialPolicy.Evaluate(
             state.FirstRunUtc, state.LastSeenUtc, DateTimeOffset.UtcNow);
@@ -335,9 +334,10 @@ public static class LicenseRuntimeService
             return _cachedFingerprint;
 
         var fingerprint = HardwareFingerprintService.Create();
-        _cachedFingerprint = new ClientHardwareFingerprint(fingerprint.Version, fingerprint.Components);
+        var current = new ClientHardwareFingerprint(fingerprint.Version, fingerprint.Components);
+        _cachedFingerprint = current;
         _fingerprintCachedAtUtc = now;
-        return _cachedFingerprint;
+        return current;
     }
 
     private static MachineLicenseState LoadAndAdvanceClock()
