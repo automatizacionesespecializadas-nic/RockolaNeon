@@ -242,7 +242,11 @@ sealed class SoundIntelligenceControl : UserControl
             return;
         }
 
-        _cancellation = new CancellationTokenSource();
+        var cancellation = new CancellationTokenSource();
+        _cancellation = cancellation;
+        var folder = _folder.Text;
+        var normalize = _normalize.Checked;
+        var equalize = _equalize.Checked;
         _start.Enabled = false;
         SetCancelVisual(true);
         _progress.Value = 0;
@@ -251,9 +255,11 @@ sealed class SoundIntelligenceControl : UserControl
         {
             _statistics.Text = "Preparando perfiles existentes en segundo plano…";
             await Task.Run(SoundIntelligenceService.Preload);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (IsDisposed) return;
             _statistics.Text = "Analizando archivos. La reproducción y la interfaz principal permanecen disponibles.";
-            var result = await Task.Run(() => _service.AnalyzeFolderAsync(_folder.Text, _normalize.Checked,
-                _equalize.Checked, progress, _cancellation.Token), _cancellation.Token);
+            var result = await Task.Run(() => _service.AnalyzeFolderAsync(folder, normalize,
+                equalize, progress, cancellation.Token), cancellation.Token);
             _progress.Value = 100;
             _status.Text = "ANÁLISIS FINALIZADO · " + FormatDuration(result.Elapsed);
             _statistics.Text =
@@ -277,8 +283,9 @@ sealed class SoundIntelligenceControl : UserControl
         }
         finally
         {
-            _cancellation.Dispose();
-            _cancellation = null;
+            if (ReferenceEquals(_cancellation, cancellation))
+                _cancellation = null;
+            cancellation.Dispose();
             if (!IsDisposed)
             {
                 _start.Enabled = true;
@@ -315,8 +322,16 @@ sealed class SoundIntelligenceControl : UserControl
     {
         if (disposing)
         {
-            _cancellation?.Cancel();
-            _cancellation?.Dispose();
+            // El análisis es propietario del CancellationTokenSource y lo libera
+            // en su finally. Al cerrar el control solo solicitamos cancelación:
+            // evita una doble liberación mientras el trabajo sigue terminando.
+            var cancellation = _cancellation;
+            _cancellation = null;
+            if (cancellation != null)
+            {
+                try { cancellation.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
         }
         base.Dispose(disposing);
     }
