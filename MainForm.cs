@@ -643,11 +643,14 @@ sealed class MainForm : Form, IMessageFilter
                 RefreshDigitalSignageOutput(force: true);
             }
 
-            if (CurrentItem != null)
+            if (_randomItem != null)
             {
-                _error = _licenseStatus.Message;
-                PublishNow();
+                WritePlaybackLog($"DETENIDA_POR_LICENCIA; origen=FREE; pista=\\"{_randomItem.Track.Title}\\";");
+                _randomItem = null;
             }
+
+            _error = _licenseStatus.Message;
+            PublishNow();
         }
         else if (!previous.AllowsPlayback && CurrentItem != null &&
             !_audio.IsPlaying && !_audio.IsPaused)
@@ -1631,6 +1634,9 @@ sealed class MainForm : Form, IMessageFilter
 
     void RegisterStartedQueueItem(QueueItem item)
     {
+        if (IsDisposed)
+            return;
+
         _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
         _lastLicenseRefreshUtc = DateTime.UtcNow;
         if (!_licenseStatus.AllowsPlayback)
@@ -1646,7 +1652,7 @@ sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (IsDisposed || item.Charged ||
+        if (item.Charged ||
             !ReferenceEquals(CurrentItem, item) ||
             !ReferenceEquals(_startingQueueItem, item))
             return;
