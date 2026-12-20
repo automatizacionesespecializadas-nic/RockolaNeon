@@ -1365,6 +1365,9 @@ sealed class MainForm : Form, IMessageFilter
         // Guardar antes de iniciar: si el equipo cae durante el arranque,
         // la pista queda pendiente y se cobrará al comenzar en la recuperación.
         SavePlaybackSession();
+        // Detener cualquier video promocional ANTES de abrir el motor musical.
+        // Las imágenes permanecen visibles durante audio; los videos musicales ocultan toda la señalización.
+        RefreshDigitalSignageOutput(force: true);
         _error = _audio.Play(current.Track);
         if (_error != null)
         {
@@ -1433,10 +1436,17 @@ sealed class MainForm : Form, IMessageFilter
         if (_digitalSignageOutput == null || _digitalSignageOutput.IsDisposed)
             _digitalSignageOutput = new DigitalSignageOutputForm(_digitalSignageSettings);
 
+        // Los videos promocionales solo se permiten en reposo real: sin pista actual,
+        // sin reproducción gratuita y sin audio reproduciéndose o pausado.
+        // Esta llamada se ejecuta en cada refresco y corta el MP4 antes de iniciar música.
+        var allowPromotionalVideos = active == null && !_audio.IsPlaying && !_audio.IsPaused;
+        _digitalSignageOutput.SetVideoAllowed(allowPromotionalVideos);
+
         if (force || (DateTime.UtcNow - _lastSignageRefresh).TotalSeconds >= 1)
         {
             _lastSignageRefresh = DateTime.UtcNow;
-            _digitalSignageOutput.ShowOnScreen(secondary, this, _digitalSignageSettings);
+            _digitalSignageOutput.ShowOnScreen(secondary, this, _digitalSignageSettings,
+                allowPromotionalVideos);
         }
     }
 
@@ -1823,6 +1833,9 @@ sealed class MainForm : Form, IMessageFilter
         selected.Origin = PlaybackOrigin.Free;
         _randomItem = selected;
         _startingQueueItem = null;
+        // Si es audio gratuito, se conservan las imágenes pero se detiene antes cualquier MP4.
+        // Si es video musical/karaoke, la rutina oculta toda la señalización.
+        RefreshDigitalSignageOutput(force: true);
         _error = _audio.Play(selected.Track);
         if (_error != null)
         {
