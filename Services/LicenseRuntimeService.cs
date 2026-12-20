@@ -354,8 +354,8 @@ public static class LicenseRuntimeService
 
         if (mirror is not null)
         {
-            if (mirror.FirstRunUtc != state.FirstRunUtc)
-                throw new InvalidOperationException("La copia secundaria no coincide con el primer inicio protegido.");
+            if (mirror.Version != state.Version || mirror.FirstRunUtc != state.FirstRunUtc)
+                throw new InvalidOperationException("La copia secundaria no coincide con la versión o el primer inicio protegido.");
 
             if (mirror.Revision > state.Revision)
                 throw new LicenseClockRollbackException(
