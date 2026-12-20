@@ -83,7 +83,9 @@ sealed class DigitalSignageOutputForm : Form
             StopVideo();
             ShowNextContent();
         }
-        else if (allowed && _content.Length > 0 && _currentPath == null)
+        else if (allowed && _content.Length > 0 &&
+                 (_currentPath == null ||
+                  (DigitalSignageService.IsVideo(_currentPath) && _media == null)))
         {
             ShowNextContent();
         }
@@ -92,7 +94,13 @@ sealed class DigitalSignageOutputForm : Form
     public void PauseOutput()
     {
         _timer.Stop();
+        var wasPlayingVideo = _media != null;
         StopVideo();
+        if (wasPlayingVideo)
+        {
+            _currentPath = null;
+            _nextRotation = DateTime.UtcNow;
+        }
         if (Visible)
             Hide();
     }
