@@ -21,7 +21,7 @@ static class Program
         {
             try
             {
-                LicenseRuntimeService.ProvisionMachineStoreForCurrentUser();
+                LicenseRuntimeService.ProvisionMachineStoreForCurrentUser(args.Length > 1 ? args[1] : null);
                 Environment.ExitCode = 0;
             }
             catch (Exception ex)
