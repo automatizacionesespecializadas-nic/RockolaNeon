@@ -1466,7 +1466,7 @@ sealed class MainForm : Form, IMessageFilter
 
         if (!TryShowVideoOutput())
         {
-            _digitalSignageOutput?.PromotionalVideoFinished();
+            _digitalSignageOutput?.PromotionalVideoFailed();
             return;
         }
 
