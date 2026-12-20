@@ -9,6 +9,8 @@ sealed class MainForm : Form, IMessageFilter
 {
     const int TrackNavigationPauseSeconds = 5;
     static readonly object TroubleshootingLogSync = new();
+    LicenseRuntimeSnapshot _licenseStatus = new(LicenseRuntimeState.Invalid, "LICENCIAMIENTO", "Estado pendiente", false, TimeSpan.Zero, null);
+    DateTime _lastLicenseRefreshUtc = DateTime.MinValue;
 
     LibraryLoad _library;
     readonly RockolaDatabase _database;
@@ -101,6 +103,8 @@ sealed class MainForm : Form, IMessageFilter
         _database = new RockolaDatabase();
         _settings = _database.LoadSettings();
         _credits = _settings.Credits;
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _lastLicenseRefreshUtc = DateTime.UtcNow;
         // Primero recuperar el catálogo SQLite: no escanear carpetas ni leer cabeceras
         // multimedia si ya existe un catálogo persistido.
         var cachedAlbums = _database.LoadCatalog();
@@ -273,6 +277,7 @@ sealed class MainForm : Form, IMessageFilter
         Application.AddMessageFilter(this);
         // OnLoad ya tiene un handle válido para los callbacks asíncronos de audio.
         RestorePlaybackSession();
+        RefreshLicenseRuntime(force: true);
         StartDurationRepair();
         RefreshDigitalSignageOutput(force: true);
         _timer.Start();
@@ -535,6 +540,17 @@ sealed class MainForm : Form, IMessageFilter
             new RectangleF(logoX, logoY, logoWord + 4, logoHeight));
         DrawNeonText(graphics, "NEON", Palette.Logo, Palette.Magenta,
             new RectangleF(logoX + logoWord - 3, logoY, graphics.MeasureString("NEON", Palette.Logo).Width + 8, logoHeight));
+        using (var licenseFont = Palette.FontOf("Bahnschrift", 9f, FontStyle.Bold))
+        {
+            var licenseColor = _licenseStatus.State switch
+            {
+                LicenseRuntimeState.Trial or LicenseRuntimeState.Active => Palette.Green,
+                LicenseRuntimeState.Grace => Color.Orange,
+                _ => Palette.Magenta
+            };
+            DrawNeonText(graphics, _licenseStatus.Label, licenseFont, licenseColor,
+                new RectangleF(logoX, 59, 300, 20));
+        }
 
         var countersLeft = logoX + logoWord + graphics.MeasureString("NEON", Palette.Logo).Width + 34f;
         var countersRight = _modeRect.Left - 22f;
@@ -601,9 +617,52 @@ sealed class MainForm : Form, IMessageFilter
         Invalidate();
     }
 
+    void RefreshLicenseRuntime(bool force = false)
+    {
+        var now = DateTime.UtcNow;
+        if (!force && now - _lastLicenseRefreshUtc < TimeSpan.FromSeconds(1))
+            return;
+
+        var previous = _licenseStatus;
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: force);
+        _lastLicenseRefreshUtc = now;
+
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            if (_audio.IsPlaying || _audio.IsPaused)
+            {
+                if (_audio.IsPromotionalVideo)
+                    _audio.StopPromotionalVideo();
+                else
+                    _audio.Stop();
+
+                _startingQueueItem = null;
+                if (CurrentItem != null)
+                    SavePlaybackSession();
+                HideVideoOutput();
+                RefreshDigitalSignageOutput(force: true);
+            }
+
+            if (CurrentItem != null)
+            {
+                _error = _licenseStatus.Message;
+                PublishNow();
+            }
+        }
+        else if (!previous.AllowsPlayback && CurrentItem != null &&
+            !_audio.IsPlaying && !_audio.IsPaused)
+        {
+            _error = null;
+            StartQueue();
+        }
+
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, _headerH + 4));
+    }
+
     void Animate()
     {
         _phase += 0.075f;
+        RefreshLicenseRuntime();
         TryStartIdlePlayback();
         ShuffleIdleAlbums();
         RefreshDigitalSignageOutput();
@@ -795,10 +854,15 @@ sealed class MainForm : Form, IMessageFilter
                 RefreshCreditDisplays();
             };
             var maintenanceResult = maintenance.ShowDialog(this);
+            RefreshLicenseRuntime(force: true);
             _digitalSignageSettings = DigitalSignageService.LoadSettings();
             RefreshDigitalSignageOutput(force: true);
             if (maintenanceResult != DialogResult.OK)
+            {
+                if (_licenseStatus.AllowsPlayback && CurrentItem != null && !_audio.IsPlaying && !_audio.IsPaused)
+                    StartQueue();
                 return;
+            }
             var imported = maintenance.ImportedLibrary;
             if (imported != null)
             {
@@ -1005,6 +1069,11 @@ sealed class MainForm : Form, IMessageFilter
     void EnqueueSelectedTrack()
     {
         RegisterUserActivity();
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            ShowTransientPopup(_licenseStatus.Message);
+            return;
+        }
         var album = SelectedAlbum;
         if (album == null || album.Tracks.Count == 0)
             return;
@@ -1083,6 +1152,11 @@ sealed class MainForm : Form, IMessageFilter
     public bool EnqueuePriority(Album album, Track track)
     {
         RegisterUserActivity();
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            ShowTransientPopup(_licenseStatus.Message);
+            return false;
+        }
         if (!album.Tracks.Contains(track))
             return false;
 
@@ -1300,6 +1374,13 @@ sealed class MainForm : Form, IMessageFilter
 
     void StartQueue()
 {
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            _error = _licenseStatus.Message;
+            PublishNow();
+            return;
+        }
+
         var current = CurrentItem;
         if (current == null)
             return;
@@ -1463,7 +1544,7 @@ sealed class MainForm : Form, IMessageFilter
         // Los videos promocionales solo se permiten en reposo real: sin pista actual,
         // sin reproducción gratuita y sin audio reproduciéndose o pausado.
         // Esta llamada se ejecuta en cada refresco y corta el MP4 antes de iniciar música.
-        var allowPromotionalVideos = active == null &&
+        var allowPromotionalVideos = _licenseStatus.AllowsPlayback && active == null &&
             (!_audio.IsPlaying || _audio.IsPromotionalVideo) && !_audio.IsPaused;
         _digitalSignageOutput.SetVideoAllowed(allowPromotionalVideos);
 
@@ -1479,7 +1560,7 @@ sealed class MainForm : Form, IMessageFilter
     {
         // La publicidad comparte exactamente el mismo MediaPlayer que los videos musicales.
         // Nunca se inicia si existe una pista pagada, gratuita o pausada.
-        if (IsDisposed || CurrentItem != null || IsFreePlayback ||
+        if (IsDisposed || !_licenseStatus.AllowsPlayback || CurrentItem != null || IsFreePlayback ||
             (_audio.IsPlaying && !_audio.IsPromotionalVideo) || _audio.IsPaused)
         {
             _digitalSignageOutput?.PromotionalVideoFailed();
@@ -1546,6 +1627,7 @@ sealed class MainForm : Form, IMessageFilter
     void RegisterStartedQueueItem(QueueItem item)
     {
         if (IsDisposed || item.Charged ||
+            !_licenseStatus.AllowsPlayback ||
             !ReferenceEquals(CurrentItem, item) ||
             !ReferenceEquals(_startingQueueItem, item))
             return;
@@ -1824,6 +1906,9 @@ sealed class MainForm : Form, IMessageFilter
 
     void TryStartIdlePlayback()
     {
+        if (!_licenseStatus.AllowsPlayback)
+            return;
+
         var now = DateTime.UtcNow;
         if ((now - _lastUserActivity).TotalMinutes < _settings.IdleRandomMinutes)
             return;
