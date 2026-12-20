@@ -61,6 +61,7 @@ sealed class MaintenanceForm : Form
     readonly TabPage _digitalSignageTab = new() { Text = "SEÑALIZACIÓN DIGITAL" };
     readonly TabPage _troubleshootingTab = new() { Text = "TROUBLESHOOTING" };
     readonly TabPage _licensingTab = new() { Text = "LICENCIAMIENTO" };
+    readonly Label _licenseStatusLabel = new();
     readonly CheckBox _logPlayback = new();
     readonly CheckBox _logQueues = new();
     readonly CheckBox _logCredits = new();
@@ -260,7 +261,7 @@ sealed class MaintenanceForm : Form
         var details = new Label
         {
             Text = "La huella se calcula al generar el archivo. El nombre de PC es informativo; la validación se realiza con los componentes de hardware.",
-            Bounds = new Rectangle(48, 202, 1040, 54),
+            Bounds = new Rectangle(48, 202, 1040, 42),
             BackColor = Color.Black,
             ForeColor = Palette.Muted,
             Font = Palette.Small,
@@ -268,9 +269,72 @@ sealed class MaintenanceForm : Form
         };
         _licensingTab.Controls.Add(details);
 
-        var generate = MakeButton("GENERAR SOLICITUD JSON", Palette.Cyan, 48, 286, 340, 58);
+        _licenseStatusLabel.Bounds = new Rectangle(48, 246, 1100, 54);
+        _licenseStatusLabel.BackColor = Color.Black;
+        _licenseStatusLabel.Font = Palette.BodyBold;
+        _licenseStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _licensingTab.Controls.Add(_licenseStatusLabel);
+        RefreshLicenseStatusLabel();
+
+        var generate = MakeButton("GENERAR SOLICITUD JSON", Palette.Cyan, 48, 322, 340, 58);
         generate.Click += (_, _) => GenerateActivationRequest();
         _licensingTab.Controls.Add(generate);
+
+        var import = MakeButton("IMPORTAR LICENCIA JSON", Palette.Green, 430, 322, 340, 58);
+        import.Click += (_, _) => ImportLicense();
+        _licensingTab.Controls.Add(import);
+
+        _licensingTab.Controls.Add(new Label
+        {
+            Text = "La activación se valida sin conexión. Si la licencia vence, Mantenimiento y esta pestaña permanecen disponibles.",
+            Bounds = new Rectangle(48, 398, 1080, 48),
+            BackColor = Color.Black,
+            ForeColor = Palette.Muted,
+            Font = Palette.Small,
+            TextAlign = ContentAlignment.MiddleLeft
+        });
+    }
+
+    void RefreshLicenseStatusLabel()
+    {
+        var status = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _licenseStatusLabel.Text = $"{status.Label}  ·  {status.Message}";
+        _licenseStatusLabel.ForeColor = status.State switch
+        {
+            LicenseRuntimeState.Trial or LicenseRuntimeState.Active => Palette.Green,
+            LicenseRuntimeState.Grace => Color.Orange,
+            _ => Palette.Magenta
+        };
+    }
+
+    void ImportLicense()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Seleccionar licencia RockolaNeon",
+            Filter = "Licencia RockolaNeon (*.json)|*.json|Todos los archivos (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName, System.Text.Encoding.UTF8);
+            var status = LicenseRuntimeService.ImportLicense(json);
+            RefreshLicenseStatusLabel();
+            MessageBox.Show(this,
+                $"Licencia verificada y guardada en el almacén protegido de Windows.\n\n{status.Message}",
+                "Licencia importada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            RefreshLicenseStatusLabel();
+            MessageBox.Show(this,
+                $"No se activó el equipo. La licencia anterior y el estado de prueba no fueron reemplazados.\n\n{ex.Message}",
+                "No se pudo importar la licencia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     void GenerateActivationRequest()
