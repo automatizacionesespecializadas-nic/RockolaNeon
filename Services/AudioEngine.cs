@@ -17,6 +17,7 @@ sealed class AudioEngine : IDisposable
     TimeSpan _length;
     bool _ended;
     bool _mediaPaused;
+    bool _isPromotionalVideo;
     bool _disposed;
     Equalizer? _activeEqualizer;
 
@@ -33,6 +34,12 @@ sealed class AudioEngine : IDisposable
     public MediaPlayer MediaPlayer => _mediaPlayer;
     public event Action? Started;
     public event Action? Finished;
+    public event Action? PromotionalVideoFinished;
+
+    public bool IsPromotionalVideo
+    {
+        get { lock (_gate) return _isPromotionalVideo; }
+    }
 
     public bool IsPlaying
     {
@@ -136,6 +143,47 @@ sealed class AudioEngine : IDisposable
         }
     }
 
+    public string? PlayPromotionalVideo(string filePath)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                    return "El reproductor ya se cerró.";
+                if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                    return "El video promocional no existe.";
+
+                Cleanup();
+                _ended = false;
+                _mediaPaused = false;
+                _isPromotionalVideo = true;
+                _media = new Media(_libVlc, filePath, FromType.FromPath);
+                _mediaPlayer.Media = _media;
+                if (!_mediaPlayer.Play())
+                {
+                    Cleanup();
+                    return "LibVLC no pudo iniciar el video promocional.";
+                }
+                return null;
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_gate) Cleanup();
+            return ex.Message;
+        }
+    }
+
+    public void StopPromotionalVideo()
+    {
+        lock (_gate)
+        {
+            if (_isPromotionalVideo)
+                Cleanup();
+        }
+    }
+
     public void TogglePause()
     {
         lock (_gate)
@@ -175,7 +223,7 @@ sealed class AudioEngine : IDisposable
         {
             if (_disposed || _media == null)
                 return;
-            started = Started;
+            started = _isPromotionalVideo ? null : Started;
         }
         started?.Invoke();
     }
@@ -189,7 +237,7 @@ sealed class AudioEngine : IDisposable
                 return;
             _ended = true;
             _mediaPaused = false;
-            finished = Finished;
+            finished = _isPromotionalVideo ? PromotionalVideoFinished : Finished;
         }
         finished?.Invoke();
     }
@@ -292,6 +340,7 @@ sealed class AudioEngine : IDisposable
         _length = TimeSpan.Zero;
         _ended = false;
         _mediaPaused = false;
+        _isPromotionalVideo = false;
     }
 
     public void Dispose()
