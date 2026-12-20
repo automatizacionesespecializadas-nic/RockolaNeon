@@ -20,6 +20,7 @@ sealed class MainForm : Form, IMessageFilter
     DigitalSignageOutputForm? _digitalSignageOutput;
     DigitalSignageSettings _digitalSignageSettings = DigitalSignageService.LoadSettings();
     DateTime _lastSignageRefresh = DateTime.MinValue;
+    DateTime _lastSignageSettingsReload = DateTime.MinValue;
     readonly NowPlayingControl _now = new();
     Form? _noticePopup;
     readonly VirtualSearchControl _virtualSearch = new();
@@ -1423,12 +1424,33 @@ sealed class MainForm : Form, IMessageFilter
 
     void RefreshDigitalSignageOutput(bool force = false)
     {
+        // Recargar la preferencia guardada sin hacer I/O en cada frame.
+        // El checkbox gobierna el módulo completo incluso si se cambia con la app abierta.
+        if (force || (DateTime.UtcNow - _lastSignageSettingsReload).TotalSeconds >= 1)
+        {
+            _digitalSignageSettings = DigitalSignageService.LoadSettings();
+            _lastSignageSettingsReload = DateTime.UtcNow;
+        }
+
+        if (!_digitalSignageSettings.Enabled)
+        {
+            // Desactivado = módulo inexistente en ejecución: detener audio promocional,
+            // liberar imagen, timer y ventana; RockolaNeon sigue operando normalmente.
+            if (_digitalSignageOutput != null)
+            {
+                _digitalSignageOutput.StopOutput();
+                _digitalSignageOutput.Dispose();
+                _digitalSignageOutput = null;
+            }
+            return;
+        }
+
         var secondary = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
         var active = CurrentItem ?? (IsFreePlayback ? _randomItem : null);
         var videoActive = (_videoOutput is { Visible: true } && !_audio.IsPromotionalVideo) ||
             (active?.Track.IsVideo == true && (_audio.IsPlaying || _audio.IsPaused));
 
-        if (!_digitalSignageSettings.Enabled || secondary == null || videoActive)
+        if (secondary == null || videoActive)
         {
             HideDigitalSignageOutput();
             return;
