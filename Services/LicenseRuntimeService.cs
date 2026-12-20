@@ -73,9 +73,9 @@ public static class LicenseRuntimeService
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = true,
-            Verb = "runas"
+            Verb = "runas",
+            Arguments = "--provision-license-state"
         };
-        start.ArgumentList.Add("--provision-license-state");
 
         try
         {
@@ -449,8 +449,8 @@ public static class LicenseRuntimeService
         return new MachineLicenseState(
             reader.GetInt32(0),
             reader.GetInt64(1),
-            DateTimeOffset.Parse(reader.GetString(2), null, System.Globalization.DateTimeStyles.RoundtripKind),
-            DateTimeOffset.Parse(reader.GetString(3), null, System.Globalization.DateTimeStyles.RoundtripKind),
+            DateTimeOffset.Parse(reader.GetString(2), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None),
+            DateTimeOffset.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None),
             reader.IsDBNull(4) ? null : reader.GetString(4));
     }
 
@@ -513,5 +513,5 @@ public static class LicenseRuntimeService
         return $"{hours} h {minutes:D2} min";
     }
 
-    private sealed class LicenseClockRollbackException(string message) : InvalidOperationException(message);
+    private sealed class LicenseClockRollbackException(string message) : InvalidOperationException(message) { }
 }
