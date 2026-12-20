@@ -2020,6 +2020,15 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         selected.Origin = PlaybackOrigin.Free;
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _lastLicenseRefreshUtc = DateTime.UtcNow;
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            _error = _licenseStatus.Message;
+            PublishNow();
+            return;
+        }
+
         _randomItem = selected;
         _startingQueueItem = null;
         // Si es audio gratuito, se conservan las imágenes pero se detiene antes cualquier MP4.
