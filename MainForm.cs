@@ -1460,7 +1460,7 @@ sealed class MainForm : Form, IMessageFilter
         if (IsDisposed || CurrentItem != null || IsFreePlayback ||
             (_audio.IsPlaying && !_audio.IsPromotionalVideo) || _audio.IsPaused)
         {
-            _digitalSignageOutput?.PromotionalVideoFinished();
+            _digitalSignageOutput?.PromotionalVideoFailed();
             return;
         }
 
@@ -1475,7 +1475,7 @@ sealed class MainForm : Form, IMessageFilter
         {
             WriteErrorLog($"FALLO_VIDEO_PROMOCIONAL; archivo=\"{filePath}\"; error={error}");
             HideVideoOutput();
-            _digitalSignageOutput?.PromotionalVideoFinished();
+            _digitalSignageOutput?.PromotionalVideoFailed();
         }
     }
 
