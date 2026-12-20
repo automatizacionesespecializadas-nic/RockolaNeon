@@ -645,7 +645,7 @@ sealed class MainForm : Form, IMessageFilter
 
             if (_randomItem != null)
             {
-                WritePlaybackLog($"DETENIDA_POR_LICENCIA; origen=FREE; pista=\\"{_randomItem.Track.Title}\\";");
+                WritePlaybackLog($"DETENIDA_POR_LICENCIA; origen=FREE; pista={_randomItem.Track.Title};");
                 _randomItem = null;
             }
 
