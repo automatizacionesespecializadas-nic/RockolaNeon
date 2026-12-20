@@ -6,6 +6,7 @@ namespace RockolaNeon.Services;
 static class DigitalSignageService
 {
     static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png"];
+    static readonly string[] VideoExtensions = [".mp4"];
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static string SettingsPath => Path.Combine(
@@ -47,6 +48,30 @@ static class DigitalSignageService
         File.WriteAllText(temp, JsonSerializer.Serialize(normalized, JsonOptions));
         File.Move(temp, SettingsPath, true);
     }
+
+    public static string[] GetContentFiles(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            return [];
+        try
+        {
+            return Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories)
+                .Where(path => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) ||
+                               VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static bool IsVideo(string path) =>
+        VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    public static int CountVideos(string folder) =>
+        GetContentFiles(folder).Count(IsVideo);
 
     public static string[] GetImages(string folder)
     {
