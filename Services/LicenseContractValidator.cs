@@ -119,8 +119,8 @@ public static class LicenseContractValidator
                 return Invalid("El tipo de licencia debe ser RENTAL o PERMANENT.");
             }
 
-            if (!DateTimeOffset.TryParse(payload.IssuedUtc, CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind, out _))
+            if (!DateTimeOffset.TryParseExact(payload.IssuedUtc, "O", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out _))
                 return Invalid("La fecha de emisión de la licencia no es válida.");
 
             var storedFingerprint = JsonSerializer.Deserialize<ClientHardwareFingerprint>(
