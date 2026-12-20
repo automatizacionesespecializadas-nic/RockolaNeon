@@ -1,9 +1,11 @@
+using RockolaNeon.Services;
+
 namespace RockolaNeon;
 
 static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -14,8 +16,25 @@ static class Program
                 Report(ex);
         };
 
+        if (args.Any(argument => string.Equals(
+            argument, "--provision-license-state", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                LicenseRuntimeService.ProvisionMachineStoreForCurrentUser();
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+                Report(ex);
+            }
+            return;
+        }
+
         try
         {
+            LicenseRuntimeService.EnsureProvisioned();
             Application.Run(new MainForm());
         }
         catch (Exception ex)
