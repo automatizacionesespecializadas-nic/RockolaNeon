@@ -1568,6 +1568,8 @@ sealed class MainForm : Form, IMessageFilter
 
     void PlayPromotionalVideo(string filePath)
     {
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _lastLicenseRefreshUtc = DateTime.UtcNow;
         // La publicidad comparte exactamente el mismo MediaPlayer que los videos musicales.
         // Nunca se inicia si existe una pista pagada, gratuita o pausada.
         if (IsDisposed || !_licenseStatus.AllowsPlayback || CurrentItem != null || IsFreePlayback ||
