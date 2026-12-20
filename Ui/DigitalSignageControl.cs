@@ -86,8 +86,9 @@ sealed class DigitalSignageControl : UserControl
         Controls.Add(_status);
 
         Controls.Add(MakeLabel(
-            "FORMATOS INICIALES: JPG, JPEG Y PNG. Las imágenes se ajustan a la pantalla sin deformarse. " +
-            "Puedes agregar o retirar archivos mientras la rockola está funcionando. Los videos y GIF animados se incorporarán en una fase posterior.",
+            "FORMATOS: JPG, JPEG, PNG y MP4 (H.264 recomendado). Las imágenes se ajustan sin deformarse. " +
+            "Los videos promocionales con audio solo se reproducen cuando no hay música; al iniciar una canción se detienen. " +
+            "Las imágenes pueden mostrarse durante música pagada o gratis, pero no durante videos musicales ni karaoke.",
             30, 642, 1120, 72, 9, Palette.Muted, false));
 
         RefreshSummary();
@@ -188,10 +189,11 @@ sealed class DigitalSignageControl : UserControl
         try
         {
             var files = DigitalSignageService.GetImages(_folder.Text);
-            _summary.Text = $"IMÁGENES DISPONIBLES: {files.Length:N0}   ·   INTERVALO: {(int)_seconds.Value} SEGUNDOS   ·   MODO: {(_order.SelectedIndex == 1 ? "ALEATORIO" : "SECUENCIAL")}";
+            var videos = DigitalSignageService.CountVideos(_folder.Text);
+            _summary.Text = $"IMÁGENES: {files.Length:N0}   ·   VIDEOS MP4: {videos:N0}   ·   INTERVALO: {(int)_seconds.Value} SEGUNDOS   ·   MODO: {(_order.SelectedIndex == 1 ? "ALEATORIO" : "SECUENCIAL")}";
             _status.Text = files.Length == 0
-                ? "La carpeta está vacía. Agrega imágenes JPG, JPEG o PNG. La pantalla permanecerá libre hasta que haya contenido."
-                : "Inventario actualizado. " + files.Length.ToString("N0") + " imágenes listas para rotación.";
+                ? (videos == 0 ? "La carpeta está vacía. Agrega imágenes JPG, JPEG, PNG o videos MP4." : $"Inventario actualizado. {videos:N0} videos MP4 listos; se reproducirán únicamente cuando no haya música.")
+                : $"Inventario actualizado. {files.Length:N0} imágenes y {videos:N0} videos MP4 listos. Los videos solo se reproducen cuando no hay música.";
         }
         catch (Exception ex)
         {
