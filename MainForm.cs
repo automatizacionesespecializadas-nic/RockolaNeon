@@ -163,6 +163,7 @@ sealed class MainForm : Form, IMessageFilter
             .Count();
         _audio.Finished += OnAudioFinished;
         _audio.Started += OnAudioStarted;
+        _audio.PromotionalVideoFinished += OnPromotionalVideoFinished;
 
         _virtualSearch.SetCatalog(_library.Albums);
         _virtualSearch.Visible = false;
@@ -1424,7 +1425,7 @@ sealed class MainForm : Form, IMessageFilter
     {
         var secondary = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
         var active = CurrentItem ?? (IsFreePlayback ? _randomItem : null);
-        var videoActive = _videoOutput is { Visible: true } ||
+        var videoActive = (_videoOutput is { Visible: true } && !_audio.IsPromotionalVideo) ||
             (active?.Track.IsVideo == true && (_audio.IsPlaying || _audio.IsPaused));
 
         if (!_digitalSignageSettings.Enabled || secondary == null || videoActive)
@@ -1434,12 +1435,14 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         if (_digitalSignageOutput == null || _digitalSignageOutput.IsDisposed)
-            _digitalSignageOutput = new DigitalSignageOutputForm(_digitalSignageSettings);
+            _digitalSignageOutput = new DigitalSignageOutputForm(_digitalSignageSettings,
+                PlayPromotionalVideo, StopPromotionalVideo);
 
         // Los videos promocionales solo se permiten en reposo real: sin pista actual,
         // sin reproducción gratuita y sin audio reproduciéndose o pausado.
         // Esta llamada se ejecuta en cada refresco y corta el MP4 antes de iniciar música.
-        var allowPromotionalVideos = active == null && !_audio.IsPlaying && !_audio.IsPaused;
+        var allowPromotionalVideos = active == null &&
+            (!_audio.IsPlaying || _audio.IsPromotionalVideo) && !_audio.IsPaused;
         _digitalSignageOutput.SetVideoAllowed(allowPromotionalVideos);
 
         if (force || (DateTime.UtcNow - _lastSignageRefresh).TotalSeconds >= 1)
@@ -1448,6 +1451,58 @@ sealed class MainForm : Form, IMessageFilter
             _digitalSignageOutput.ShowOnScreen(secondary, this, _digitalSignageSettings,
                 allowPromotionalVideos);
         }
+    }
+
+    void PlayPromotionalVideo(string filePath)
+    {
+        // La publicidad comparte exactamente el mismo MediaPlayer que los videos musicales.
+        // Nunca se inicia si existe una pista pagada, gratuita o pausada.
+        if (IsDisposed || CurrentItem != null || IsFreePlayback ||
+            (_audio.IsPlaying && !_audio.IsPromotionalVideo) || _audio.IsPaused)
+        {
+            _digitalSignageOutput?.PromotionalVideoFinished();
+            return;
+        }
+
+        if (!TryShowVideoOutput())
+        {
+            _digitalSignageOutput?.PromotionalVideoFinished();
+            return;
+        }
+
+        var error = _audio.PlayPromotionalVideo(filePath);
+        if (error != null)
+        {
+            WriteErrorLog($"FALLO_VIDEO_PROMOCIONAL; archivo=\"{filePath}\"; error={error}");
+            HideVideoOutput();
+            _digitalSignageOutput?.PromotionalVideoFinished();
+        }
+    }
+
+    void StopPromotionalVideo()
+    {
+        _audio.StopPromotionalVideo();
+        if (_audio.IsPromotionalVideo || _videoOutput is { Visible: true })
+            HideVideoOutput();
+    }
+
+    void OnPromotionalVideoFinished()
+    {
+        if (IsDisposed)
+            return;
+        try
+        {
+            BeginInvoke(() =>
+            {
+                if (IsDisposed || !_audio.IsPromotionalVideo)
+                    return;
+                _audio.StopPromotionalVideo();
+                HideVideoOutput();
+                _digitalSignageOutput?.PromotionalVideoFinished();
+                RefreshDigitalSignageOutput(force: true);
+            });
+        }
+        catch (InvalidOperationException) { }
     }
 
     void OnAudioStarted()
