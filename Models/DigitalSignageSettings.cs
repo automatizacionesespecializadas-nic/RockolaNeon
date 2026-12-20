@@ -7,7 +7,7 @@ sealed record DigitalSignageSettings(
     bool RandomOrder)
 {
     public static DigitalSignageSettings Default => new(
-        true,
+        false,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RockolaNeon", "ContenidoTV"),
         15,
