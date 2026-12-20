@@ -89,6 +89,9 @@ public static class LicenseContractValidator
             if (string.IsNullOrWhiteSpace(payload.LicenseUid)
                 || string.IsNullOrWhiteSpace(payload.CustomerCode)
                 || string.IsNullOrWhiteSpace(payload.ComputerName)
+                || string.IsNullOrWhiteSpace(payload.DeviceCode)
+                || string.IsNullOrWhiteSpace(payload.Type)
+                || string.IsNullOrWhiteSpace(payload.HardwareFingerprint)
                 || !payload.DeviceCode.StartsWith("Rockonola-", StringComparison.OrdinalIgnoreCase))
                 return Invalid("La licencia no contiene la identidad Rockonola- válida.");
 
@@ -97,7 +100,7 @@ public static class LicenseContractValidator
                 return Invalid("La fecha de inicio de la licencia no es válida.");
 
             DateOnly? endDate = null;
-            if (payload.Type.Equals("RENTAL", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(payload.Type, "RENTAL", StringComparison.OrdinalIgnoreCase))
             {
                 if (!DateOnly.TryParseExact(payload.EndDate, "yyyy-MM-dd",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedEnd))
@@ -106,7 +109,7 @@ public static class LicenseContractValidator
                     return Invalid("La fecha de vencimiento no puede ser anterior al inicio.");
                 endDate = parsedEnd;
             }
-            else if (payload.Type.Equals("PERMANENT", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(payload.Type, "PERMANENT", StringComparison.OrdinalIgnoreCase))
             {
                 if (payload.EndDate is not null)
                     return Invalid("Una licencia permanente no debe tener fecha de vencimiento.");
@@ -136,7 +139,7 @@ public static class LicenseContractValidator
                 return new ClientLicenseValidation(ClientLicenseState.NotYetValid,
                     $"La licencia comienza el {startDate:dd/MM/yyyy}.", payload);
 
-            if (payload.Type.Equals("PERMANENT", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(payload.Type, "PERMANENT", StringComparison.OrdinalIgnoreCase))
                 return new ClientLicenseValidation(ClientLicenseState.Active,
                     "Licencia permanente activa.", payload);
 
