@@ -346,6 +346,10 @@ public static class LicenseRuntimeService
         using var key = baseKey.OpenSubKey(RegistryPath, writable: true)
             ?? throw new InvalidOperationException("No se encontró el registro protegido de licenciamiento.");
         var state = ReadProtectedState(key);
+        if (state.Version != 1 || state.Revision < 1 ||
+            state.FirstRunUtc == default || state.LastSeenUtc == default)
+            throw new InvalidDataException("El estado protegido de licenciamiento no cumple su versión o integridad.");
+
         var mirror = ReadMirror();
 
         if (mirror is not null)
