@@ -823,6 +823,7 @@ sealed class MainForm : Form, IMessageFilter
 
     async void OpenMaintenance()
     {
+        RefreshLicenseRuntime(force: true);
         // SQLite es la fuente de verdad: no volver a guardar un saldo en memoria obsoleto.
         RefreshCreditsFromDatabase();
         _timer.Stop();
@@ -853,7 +854,11 @@ sealed class MainForm : Form, IMessageFilter
                 _settings = _settings with { Credits = _credits };
                 RefreshCreditDisplays();
             };
+            using var licenseWatchTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            licenseWatchTimer.Tick += (_, _) => RefreshLicenseRuntime();
+            licenseWatchTimer.Start();
             var maintenanceResult = maintenance.ShowDialog(this);
+            licenseWatchTimer.Stop();
             RefreshLicenseRuntime(force: true);
             _digitalSignageSettings = DigitalSignageService.LoadSettings();
             RefreshDigitalSignageOutput(force: true);
@@ -1626,8 +1631,22 @@ sealed class MainForm : Form, IMessageFilter
 
     void RegisterStartedQueueItem(QueueItem item)
     {
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _lastLicenseRefreshUtc = DateTime.UtcNow;
+        if (!_licenseStatus.AllowsPlayback)
+        {
+            _audio.Stop();
+            _startingQueueItem = null;
+            if (CurrentItem != null)
+                SavePlaybackSession();
+            HideVideoOutput();
+            RefreshDigitalSignageOutput(force: true);
+            _error = _licenseStatus.Message;
+            PublishNow();
+            return;
+        }
+
         if (IsDisposed || item.Charged ||
-            !_licenseStatus.AllowsPlayback ||
             !ReferenceEquals(CurrentItem, item) ||
             !ReferenceEquals(_startingQueueItem, item))
             return;
