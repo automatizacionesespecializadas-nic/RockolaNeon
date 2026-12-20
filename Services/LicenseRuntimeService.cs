@@ -68,13 +68,16 @@ public static class LicenseRuntimeService
             throw new InvalidOperationException(
                 "Se encontró una copia secundaria de licenciamiento, pero falta el registro protegido de Windows. No se reiniciará la prueba.");
 
+        using var requestingIdentity = WindowsIdentity.GetCurrent();
+        var requestingSid = requestingIdentity.User
+            ?? throw new InvalidOperationException("Windows no devolvió el SID de la cuenta que ejecuta RockolaNeon.");
         var executable = Environment.ProcessPath
             ?? throw new InvalidOperationException("No se pudo localizar el ejecutable para inicializar la protección de licencia.");
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = true,
             Verb = "runas",
-            Arguments = "--provision-license-state"
+            Arguments = $"--provision-license-state {requestingSid.Value}"
         };
 
         try
@@ -96,7 +99,7 @@ public static class LicenseRuntimeService
             throw new InvalidOperationException("No se pudo confirmar el registro protegido de licencia.");
     }
 
-    public static void ProvisionMachineStoreForCurrentUser()
+    public static void ProvisionMachineStoreForCurrentUser(string? requestingUserSid = null)
     {
         using var identity = WindowsIdentity.GetCurrent();
         var userSid = identity.User
@@ -115,6 +118,12 @@ public static class LicenseRuntimeService
         AddFullControl(security, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null));
         AddFullControl(security, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
         AddFullControl(security, userSid);
+        if (!string.IsNullOrWhiteSpace(requestingUserSid))
+        {
+            var requestingSid = new SecurityIdentifier(requestingUserSid);
+            if (!requestingSid.Equals(userSid))
+                AddFullControl(security, requestingSid);
+        }
 
         using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = baseKey.CreateSubKey(
