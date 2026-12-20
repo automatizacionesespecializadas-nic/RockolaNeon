@@ -1468,6 +1468,11 @@ sealed class MainForm : Form, IMessageFilter
             WriteCreditLog($"DEBITO_RECHAZADO; origen={(item.IsPriority ? "VIP" : "NORMAL")}; pista=\"{item.Track.Title}\"; requeridos={item.Cost}; disponibles={_credits};");
             _audio.Stop();
             _startingQueueItem = null;
+            if (item.Track.IsVideo)
+            {
+                HideVideoOutput();
+                RefreshDigitalSignageOutput(force: true);
+            }
             _error = $"CRÉDITOS INSUFICIENTES AL INICIAR · SE REQUIEREN {item.Cost}";
             PublishNow();
             return;
@@ -1495,6 +1500,11 @@ sealed class MainForm : Form, IMessageFilter
             item.Charged = false;
             _audio.Stop();
             _startingQueueItem = null;
+            if (item.Track.IsVideo)
+            {
+                HideVideoOutput();
+                RefreshDigitalSignageOutput(force: true);
+            }
             _error = $"NO SE PUDO REGISTRAR EL CONSUMO · {ex.Message}";
         }
 
