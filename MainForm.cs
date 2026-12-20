@@ -291,7 +291,8 @@ sealed class MainForm : Form, IMessageFilter
         _arrowHoldTimer.Dispose();
         _secretExitTimer.Stop();
         _secretExitTimer.Dispose();
-        HideDigitalSignageOutput();
+        _digitalSignageOutput?.StopOutput();
+        _digitalSignageOutput = null;
         HideVideoOutput();
         _audio.Dispose();
         _library.DisposeCovers();
