@@ -58,6 +58,7 @@ sealed class MaintenanceForm : Form
     readonly TabPage _configurationTab = new() { Text = "CONFIGURACIÓN" };
     readonly TabPage _dashboardTab = new() { Text = "DASHBOARD" };
     readonly TabPage _soundIntelligenceTab = new() { Text = "SOUND INTELLIGENCE" };
+    readonly TabPage _digitalSignageTab = new() { Text = "SEÑALIZACIÓN DIGITAL" };
     readonly TabPage _troubleshootingTab = new() { Text = "TROUBLESHOOTING" };
     readonly CheckBox _logPlayback = new();
     readonly CheckBox _logQueues = new();
@@ -98,6 +99,7 @@ sealed class MaintenanceForm : Form
         _tabs.TabPages.Add(_configurationTab);
         _tabs.TabPages.Add(_dashboardTab);
         _tabs.TabPages.Add(_soundIntelligenceTab);
+        _tabs.TabPages.Add(_digitalSignageTab);
         _tabs.TabPages.Add(_troubleshootingTab);
         _tabs.DrawItem += DrawMaintenanceTab;
         _tabs.SelectedIndexChanged += (_, _) =>
@@ -106,6 +108,8 @@ sealed class MaintenanceForm : Form
             {
                 0 => Palette.Cyan,
                 1 => Palette.Magenta,
+                2 => Palette.Purple,
+                3 => Palette.Green,
                 _ => Palette.Purple
             });
             FocusFirstOnSelectedTab();
@@ -117,6 +121,7 @@ sealed class MaintenanceForm : Form
         _configurationTab.BackColor = Color.Black;
         _dashboardTab.BackColor = Color.Black;
         _soundIntelligenceTab.BackColor = Color.Black;
+        _digitalSignageTab.BackColor = Color.Black;
         _activeTab = _configurationTab;
 
         Controls.Add(new Label { Text = "ROCKOLANEON  /  CENTRO DE CONTROL", Font = Palette.FontOf("Bahnschrift", 22, FontStyle.Bold),
@@ -200,6 +205,8 @@ sealed class MaintenanceForm : Form
         BuildReportDashboard();
         _soundIntelligenceTab.BackColor = Color.Black;
         _soundIntelligenceTab.Controls.Add(new SoundIntelligenceControl { Dock = DockStyle.Fill, BackColor = Color.Black });
+        _digitalSignageTab.BackColor = Color.Black;
+        _digitalSignageTab.Controls.Add(new DigitalSignageControl { Dock = DockStyle.Fill, BackColor = Color.Black });
         _troubleshootingTab.BackColor = Color.Black;
         BuildTroubleshootingTab(settings);
 
