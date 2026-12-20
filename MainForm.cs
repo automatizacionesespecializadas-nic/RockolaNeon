@@ -17,6 +17,9 @@ sealed class MainForm : Form, IMessageFilter
     readonly AlbumMatrixControl _matrix = new();
     readonly TrackListControl _tracks = new();
     VideoOutputForm? _videoOutput;
+    DigitalSignageOutputForm? _digitalSignageOutput;
+    DigitalSignageSettings _digitalSignageSettings = DigitalSignageService.LoadSettings();
+    DateTime _lastSignageRefresh = DateTime.MinValue;
     readonly NowPlayingControl _now = new();
     Form? _noticePopup;
     readonly VirtualSearchControl _virtualSearch = new();
@@ -269,6 +272,7 @@ sealed class MainForm : Form, IMessageFilter
         // OnLoad ya tiene un handle válido para los callbacks asíncronos de audio.
         RestorePlaybackSession();
         StartDurationRepair();
+        RefreshDigitalSignageOutput(force: true);
         _timer.Start();
     }
 
@@ -287,6 +291,7 @@ sealed class MainForm : Form, IMessageFilter
         _arrowHoldTimer.Dispose();
         _secretExitTimer.Stop();
         _secretExitTimer.Dispose();
+        HideDigitalSignageOutput();
         HideVideoOutput();
         _audio.Dispose();
         _library.DisposeCovers();
@@ -598,6 +603,7 @@ sealed class MainForm : Form, IMessageFilter
         _phase += 0.075f;
         TryStartIdlePlayback();
         ShuffleIdleAlbums();
+        RefreshDigitalSignageOutput();
         var glow = 0.5f + 0.5f * MathF.Sin(_phase);
         _matrix.Phase = _phase;
         _matrix.Credits = AvailableCredits;
@@ -786,6 +792,8 @@ sealed class MainForm : Form, IMessageFilter
                 RefreshCreditDisplays();
             };
             var maintenanceResult = maintenance.ShowDialog(this);
+            _digitalSignageSettings = DigitalSignageService.LoadSettings();
+            RefreshDigitalSignageOutput(force: true);
             if (maintenanceResult != DialogResult.OK)
                 return;
             var imported = maintenance.ImportedLibrary;
@@ -1295,6 +1303,7 @@ sealed class MainForm : Form, IMessageFilter
 
         if (current.Track.IsVideo)
         {
+            HideDigitalSignageOutput();
             if (!TryShowVideoOutput())
             {
                 const string warning = "VIDEO / KARAOKE REQUIERE UN SEGUNDO MONITOR CONECTADO";
@@ -1360,7 +1369,11 @@ sealed class MainForm : Form, IMessageFilter
         {
             _startingQueueItem = null;
             WriteErrorLog($"FALLO_INICIO_PAGADO; {DescribeQueueItem(current)}; error={_error}");
+            if (current.Track.IsVideo)
+                HideVideoOutput();
         }
+        if (!current.Track.IsVideo || _error != null)
+            RefreshDigitalSignageOutput(force: true);
 
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
@@ -1396,6 +1409,34 @@ sealed class MainForm : Form, IMessageFilter
             _videoOutput.Dispose();
         }
         _videoOutput = null;
+    }
+
+    void HideDigitalSignageOutput()
+    {
+        _digitalSignageOutput?.PauseOutput();
+    }
+
+    void RefreshDigitalSignageOutput(bool force = false)
+    {
+        var secondary = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
+        var active = CurrentItem ?? (IsFreePlayback ? _randomItem : null);
+        var videoActive = _videoOutput is { Visible: true } ||
+            (active?.Track.IsVideo == true && (_audio.IsPlaying || _audio.IsPaused));
+
+        if (!_digitalSignageSettings.Enabled || secondary == null || videoActive)
+        {
+            HideDigitalSignageOutput();
+            return;
+        }
+
+        if (_digitalSignageOutput == null || _digitalSignageOutput.IsDisposed)
+            _digitalSignageOutput = new DigitalSignageOutputForm(_digitalSignageSettings);
+
+        if (force || (DateTime.UtcNow - _lastSignageRefresh).TotalSeconds >= 1)
+        {
+            _lastSignageRefresh = DateTime.UtcNow;
+            _digitalSignageOutput.ShowOnScreen(secondary, this, _digitalSignageSettings);
+        }
     }
 
     void OnAudioStarted()
@@ -1527,6 +1568,7 @@ sealed class MainForm : Form, IMessageFilter
         _database.ClearPlaybackSession();
         _audio.Stop();
         HideVideoOutput();
+        RefreshDigitalSignageOutput(force: true);
         _tracks.NowPlaying = null;
         _tracks.Invalidate();
         _lastUserActivity = DateTime.UtcNow;
@@ -1753,6 +1795,7 @@ sealed class MainForm : Form, IMessageFilter
 
         if (selected.Track.IsVideo)
         {
+            HideDigitalSignageOutput();
             if (!TryShowVideoOutput())
             {
                 WriteIdlePlaybackDiagnostic("FALLO_PANTALLA; no se pudo abrir la salida de video.");
@@ -1776,10 +1819,14 @@ sealed class MainForm : Form, IMessageFilter
             WriteErrorLog($"FALLO_AUDIO_GRATUITO; pista=\"{selected.Track.Title}\"; error={_error}");
             _randomItem = null;
             HideVideoOutput();
+            RefreshDigitalSignageOutput(force: true);
             _lastUserActivity = DateTime.UtcNow;
             PublishNow();
             return;
         }
+
+        if (!selected.Track.IsVideo)
+            RefreshDigitalSignageOutput(force: true);
 
         try
         {
@@ -1831,6 +1878,7 @@ sealed class MainForm : Form, IMessageFilter
         }
 
         HideVideoOutput();
+        RefreshDigitalSignageOutput(force: true);
         _tracks.NowPlaying = PlayingTrackIfVisible();
         _tracks.Invalidate();
         PublishNow();
