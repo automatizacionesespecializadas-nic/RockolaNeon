@@ -143,7 +143,6 @@ public static class LicenseRuntimeService
         WriteProtectedState(key, initial);
         key.SetValue("ProvisionedAtUtc", now.ToString("O"), RegistryValueKind.String);
         key.Flush();
-        WriteMirror(initial);
     }
 
     public static LicenseRuntimeSnapshot GetSnapshot(bool forceRefresh = false)
