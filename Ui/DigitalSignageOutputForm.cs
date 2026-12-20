@@ -1,5 +1,3 @@
-using LibVLCSharp.Shared;
-using LibVLCSharp.WinForms;
 using RockolaNeon.Models;
 using RockolaNeon.Services;
 
@@ -13,16 +11,9 @@ sealed class DigitalSignageOutputForm : Form
         BackColor = Color.Black,
         SizeMode = PictureBoxSizeMode.Zoom
     };
-    readonly VideoView _videoView = new()
-    {
-        Dock = DockStyle.Fill,
-        BackColor = Color.Black,
-        Visible = false
-    };
     readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
-    readonly LibVLC _libVlc;
-    readonly MediaPlayer _mediaPlayer;
-    Media? _media;
+    readonly Action<string> _playPromotionalVideo;
+    readonly Action _stopPromotionalVideo;
     DigitalSignageSettings _settings;
     string[] _content = [];
     int _index = -1;
@@ -32,24 +23,20 @@ sealed class DigitalSignageOutputForm : Form
     Screen? _targetScreen;
     IWin32Window? _owner;
     bool _allowPromotionalVideos = true;
-    bool _advancing;
     bool _disposed;
 
-    public DigitalSignageOutputForm(DigitalSignageSettings settings)
+    public DigitalSignageOutputForm(DigitalSignageSettings settings,
+        Action<string> playPromotionalVideo, Action stopPromotionalVideo)
     {
         _settings = settings;
-        Core.Initialize();
-        _libVlc = new LibVLC("--no-video-title-show", "--quiet");
-        _mediaPlayer = new MediaPlayer(_libVlc);
-        _mediaPlayer.EndReached += OnVideoEnded;
+        _playPromotionalVideo = playPromotionalVideo;
+        _stopPromotionalVideo = stopPromotionalVideo;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
         BackColor = Color.Black;
         Controls.Add(_picture);
-        Controls.Add(_videoView);
-        _videoView.MediaPlayer = _mediaPlayer;
         _timer.Tick += (_, _) => TickSignage();
     }
 
@@ -78,17 +65,17 @@ sealed class DigitalSignageOutputForm : Form
         if (_allowPromotionalVideos == allowed)
             return;
         _allowPromotionalVideos = allowed;
-        if (!allowed && _media != null)
+        if (!allowed && _currentPath != null && DigitalSignageService.IsVideo(_currentPath))
         {
-            StopVideo();
+            _stopPromotionalVideo();
+            _currentPath = null;
+            _nextRotation = DateTime.UtcNow;
             ShowNextContent();
         }
         else if (allowed && _content.Length > 0 &&
                  (_currentPath == null ||
-                  (DigitalSignageService.IsVideo(_currentPath) && _media == null)))
+                  (DigitalSignageService.IsVideo(_currentPath) && !_timer.Enabled)))
         {
-            // La rotación iniciará el video desde el Timer, después de que la ventana
-            // y el VideoView estén visibles y tengan su handle nativo creado.
             _nextRotation = DateTime.UtcNow;
         }
     }
@@ -96,15 +83,23 @@ sealed class DigitalSignageOutputForm : Form
     public void PauseOutput()
     {
         _timer.Stop();
-        var wasPlayingVideo = _media != null;
-        StopVideo();
-        if (wasPlayingVideo)
+        if (_currentPath != null && DigitalSignageService.IsVideo(_currentPath))
         {
+            _stopPromotionalVideo();
             _currentPath = null;
-            _nextRotation = DateTime.UtcNow;
         }
         if (Visible)
             Hide();
+    }
+
+    public void PromotionalVideoFinished()
+    {
+        if (_disposed || IsDisposed)
+            return;
+        _currentPath = null;
+        _nextRotation = DateTime.UtcNow;
+        if (_allowPromotionalVideos && _settings.Enabled)
+            ShowNextContent();
     }
 
     public void ApplySettings(DigitalSignageSettings settings)
@@ -131,7 +126,7 @@ sealed class DigitalSignageOutputForm : Form
             RefreshPlaylist(force: false);
         if (!HasPlayableContent())
         {
-            StopVideo();
+            ClearImage();
             HideOutput();
             return;
         }
@@ -141,7 +136,7 @@ sealed class DigitalSignageOutputForm : Form
             Show(_owner);
             BringToFront();
         }
-        if (_media != null)
+        if (_currentPath != null && DigitalSignageService.IsVideo(_currentPath))
             return;
         if (now >= _nextRotation)
             ShowNextContent();
@@ -161,7 +156,9 @@ sealed class DigitalSignageOutputForm : Form
         _index = retainedIndex;
         if (_content.Length == 0)
         {
-            StopVideo();
+            if (previous != null && DigitalSignageService.IsVideo(previous))
+                _stopPromotionalVideo();
+            _currentPath = null;
             ClearImage();
             return;
         }
@@ -169,16 +166,20 @@ sealed class DigitalSignageOutputForm : Form
         {
             if (DigitalSignageService.IsVideo(previous!) && !_allowPromotionalVideos)
             {
-                StopVideo();
+                _stopPromotionalVideo();
+                _currentPath = null;
                 ShowNextContent();
             }
-            else
+            else if (!DigitalSignageService.IsVideo(previous!))
             {
                 _nextRotation = DateTime.UtcNow.AddSeconds(_settings.RotationSeconds);
             }
             return;
         }
-        StopVideo();
+        if (previous != null && DigitalSignageService.IsVideo(previous))
+            _stopPromotionalVideo();
+        _currentPath = null;
+        ClearImage();
         ShowNextContent();
     }
 
@@ -189,7 +190,7 @@ sealed class DigitalSignageOutputForm : Form
     {
         if (_content.Length == 0 || !HasPlayableContent())
         {
-            StopVideo();
+            ClearImage();
             HideOutput();
             return;
         }
@@ -208,14 +209,18 @@ sealed class DigitalSignageOutputForm : Form
             }
 
             var candidate = _content[next];
-            if (DigitalSignageService.IsVideo(candidate) && !_allowPromotionalVideos)
-                continue;
-
             if (DigitalSignageService.IsVideo(candidate))
             {
-                if (PlayVideo(candidate))
-                    return;
-                continue;
+                if (!_allowPromotionalVideos)
+                    continue;
+
+                _currentPath = candidate;
+                _index = next;
+                _nextRotation = DateTime.MaxValue;
+                if (!Visible && _owner != null)
+                    Show(_owner);
+                _playPromotionalVideo(candidate);
+                return;
             }
 
             try
@@ -224,14 +229,12 @@ sealed class DigitalSignageOutputForm : Form
                     FileShare.ReadWrite | FileShare.Delete);
                 using var source = Image.FromStream(stream);
                 var bitmap = new Bitmap(source);
-                StopVideo();
                 var old = _picture.Image;
                 _picture.Image = bitmap;
                 old?.Dispose();
                 _picture.Visible = true;
-                _videoView.Visible = false;
-                _index = next;
                 _currentPath = candidate;
+                _index = next;
                 _nextRotation = DateTime.UtcNow.AddSeconds(_settings.RotationSeconds);
                 if (!Visible && _owner != null)
                     Show(_owner);
@@ -243,76 +246,8 @@ sealed class DigitalSignageOutputForm : Form
             }
         }
 
-        HideOutput();
         _nextRotation = DateTime.UtcNow.AddSeconds(2);
-    }
-
-    bool PlayVideo(string path)
-    {
-        try
-        {
-            StopVideo();
-            ClearImage();
-            _picture.Visible = false;
-            _videoView.Visible = true;
-            _media = new Media(_libVlc, path, FromType.FromPath);
-            _mediaPlayer.Media = _media;
-            if (!_mediaPlayer.Play())
-            {
-                StopVideo();
-                return false;
-            }
-            _currentPath = path;
-            _index = Array.FindIndex(_content, item =>
-                string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
-            _nextRotation = DateTime.MaxValue;
-            if (!Visible && _owner != null)
-                Show(_owner);
-            BringToFront();
-            return true;
-        }
-        catch
-        {
-            StopVideo();
-            return false;
-        }
-    }
-
-    void OnVideoEnded(object? sender, EventArgs e)
-    {
-        if (_disposed || IsDisposed || !IsHandleCreated)
-            return;
-        try
-        {
-            BeginInvoke(() =>
-            {
-                if (_disposed || IsDisposed || _advancing)
-                    return;
-                _advancing = true;
-                try
-                {
-                    StopVideo();
-                    ShowNextContent();
-                }
-                finally
-                {
-                    _advancing = false;
-                }
-            });
-        }
-        catch (InvalidOperationException) { }
-    }
-
-    void StopVideo()
-    {
-        var media = _media;
-        _media = null;
-        if (media == null)
-            return;
-        try { _mediaPlayer.Stop(); } catch { }
-        try { _mediaPlayer.Media = null; } catch { }
-        media.Dispose();
-        _videoView.Visible = false;
+        HideOutput();
     }
 
     void ClearImage()
@@ -320,7 +255,6 @@ sealed class DigitalSignageOutputForm : Form
         var old = _picture.Image;
         _picture.Image = null;
         old?.Dispose();
-        _picture.Visible = false;
     }
 
     void HideOutput()
@@ -332,7 +266,9 @@ sealed class DigitalSignageOutputForm : Form
     public void StopOutput()
     {
         _timer.Stop();
-        StopVideo();
+        if (_currentPath != null && DigitalSignageService.IsVideo(_currentPath))
+            _stopPromotionalVideo();
+        _currentPath = null;
         ClearImage();
         if (!IsDisposed)
             Close();
@@ -343,12 +279,9 @@ sealed class DigitalSignageOutputForm : Form
         _disposed = true;
         _timer.Stop();
         _timer.Dispose();
-        StopVideo();
+        if (_currentPath != null && DigitalSignageService.IsVideo(_currentPath))
+            _stopPromotionalVideo();
         ClearImage();
-        _mediaPlayer.EndReached -= OnVideoEnded;
-        _videoView.MediaPlayer = null;
-        _mediaPlayer.Dispose();
-        _libVlc.Dispose();
         base.OnFormClosed(e);
     }
 }
