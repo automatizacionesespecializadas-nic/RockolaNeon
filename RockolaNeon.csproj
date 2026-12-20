@@ -13,7 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="backups/**/*.cs" />
-    <EmbeddedResource Include="Services\\LicenseVerificationPublicKey.pem" LogicalName="RockolaNeon.LicenseVerificationPublicKey.pem" />
+    <EmbeddedResource Include="Services/LicenseVerificationPublicKey.pem" LogicalName="RockolaNeon.LicenseVerificationPublicKey.pem" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NAudio" Version="2.2.1" />
