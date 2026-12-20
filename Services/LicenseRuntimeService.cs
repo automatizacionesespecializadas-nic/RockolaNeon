@@ -37,6 +37,9 @@ public static class LicenseRuntimeService
     private static LicenseRuntimeSnapshot? _cached;
     private static DateTimeOffset _cachedAtUtc = DateTimeOffset.MinValue;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan FingerprintCacheDuration = TimeSpan.FromMinutes(10);
+    private static ClientHardwareFingerprint? _cachedFingerprint;
+    private static DateTimeOffset _fingerprintCachedAtUtc = DateTimeOffset.MinValue;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -192,8 +195,7 @@ public static class LicenseRuntimeService
         lock (Sync)
         {
             var state = LoadAndAdvanceClock();
-            var current = HardwareFingerprintService.Create();
-            var currentFingerprint = new ClientHardwareFingerprint(current.Version, current.Components);
+            var currentFingerprint = GetCurrentFingerprint(force: true);
             var validation = LicenseContractValidator.Validate(
                 envelopeJson,
                 currentFingerprint,
@@ -251,10 +253,9 @@ public static class LicenseRuntimeService
             };
         }
 
-        var fingerprint = HardwareFingerprintService.Create();
         var validation = LicenseContractValidator.Validate(
             state.LicenseEnvelopeJson,
-            new ClientHardwareFingerprint(fingerprint.Version, fingerprint.Components),
+            GetCurrentFingerprint(),
             LicenseVerificationKey.LoadPem(),
             nowLocal);
 
@@ -276,13 +277,7 @@ public static class LicenseRuntimeService
                 true,
                 TimeSpan.Zero,
                 validation.Payload?.Type),
-            ClientLicenseState.NotYetValid => new LicenseRuntimeSnapshot(
-                LicenseRuntimeState.NotYetValid,
-                "LICENCIA AÚN NO VIGENTE",
-                validation.Message,
-                false,
-                TimeSpan.Zero,
-                validation.Payload?.Type),
+            ClientLicenseState.NotYetValid => EvaluateFutureLicenseDuringTrial(state, validation, nowLocal),
             ClientLicenseState.Expired => new LicenseRuntimeSnapshot(
                 LicenseRuntimeState.Expired,
                 "LICENCIA VENCIDA",
@@ -305,6 +300,44 @@ public static class LicenseRuntimeService
                 TimeSpan.Zero,
                 validation.Payload?.Type)
         };
+    }
+
+    private static LicenseRuntimeSnapshot EvaluateFutureLicenseDuringTrial(
+        MachineLicenseState state,
+        ClientLicenseValidation validation,
+        DateTimeOffset nowLocal)
+    {
+        var trial = LicenseTrialPolicy.Evaluate(
+            state.FirstRunUtc, state.LastSeenUtc, DateTimeOffset.UtcNow);
+        if (trial.State == TrialState.Active)
+            return new LicenseRuntimeSnapshot(
+                LicenseRuntimeState.Trial,
+                "VERSIÓN DE PRUEBA",
+                $"La licencia comienza en su fecha programada. {validation.Message} Prueba disponible: {FormatRemaining(trial.Remaining)}.",
+                true,
+                trial.Remaining,
+                validation.Payload?.Type);
+
+        return new LicenseRuntimeSnapshot(
+            LicenseRuntimeState.NotYetValid,
+            "LICENCIA AÚN NO VIGENTE",
+            validation.Message,
+            false,
+            TimeSpan.Zero,
+            validation.Payload?.Type);
+    }
+
+    private static ClientHardwareFingerprint GetCurrentFingerprint(bool force = false)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!force && _cachedFingerprint is not null &&
+            now - _fingerprintCachedAtUtc < FingerprintCacheDuration)
+            return _cachedFingerprint;
+
+        var fingerprint = HardwareFingerprintService.Create();
+        _cachedFingerprint = new ClientHardwareFingerprint(fingerprint.Version, fingerprint.Components);
+        _fingerprintCachedAtUtc = now;
+        return _cachedFingerprint;
     }
 
     private static MachineLicenseState LoadAndAdvanceClock()
@@ -380,9 +413,22 @@ public static class LicenseRuntimeService
         using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = baseKey.OpenSubKey(RegistryPath, writable: true)
             ?? throw new InvalidOperationException("No se puede escribir el registro protegido de licenciamiento.");
+
+        var previous = ReadProtectedState(key);
         WriteProtectedState(key, state);
         key.Flush();
-        WriteMirror(state);
+        try
+        {
+            WriteMirror(state);
+        }
+        catch
+        {
+            // Si la copia secundaria falla, revertir el registro primario para no informar
+            // una importación exitosa cuando ambas copias no quedaron sincronizadas.
+            WriteProtectedState(key, previous);
+            key.Flush();
+            throw;
+        }
     }
 
     private static void WriteProtectedState(RegistryKey key, MachineLicenseState state)
