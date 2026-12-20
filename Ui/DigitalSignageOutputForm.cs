@@ -102,6 +102,14 @@ sealed class DigitalSignageOutputForm : Form
             ShowNextContent();
     }
 
+    public void PromotionalVideoFailed()
+    {
+        if (_disposed || IsDisposed)
+            return;
+        _currentPath = null;
+        _nextRotation = DateTime.UtcNow.AddSeconds(2);
+    }
+
     public void ApplySettings(DigitalSignageSettings settings)
     {
         var folderChanged = !string.Equals(_settings.ContentFolder, settings.ContentFolder,
@@ -214,6 +222,7 @@ sealed class DigitalSignageOutputForm : Form
                 if (!_allowPromotionalVideos)
                     continue;
 
+                ClearImage();
                 _currentPath = candidate;
                 _index = next;
                 _nextRotation = DateTime.MaxValue;
