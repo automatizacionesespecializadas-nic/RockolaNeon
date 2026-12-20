@@ -24,10 +24,10 @@ public static class HardwareFingerprintService
 
     public static HardwareFingerprintSet Create()
     {
-        var components = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["machineGuid"] = ReadMachineGuid()
-        };
+        var components = new Dictionary<string, string>(StringComparer.Ordinal);
+        var machineGuid = ReadMachineGuid();
+        if (!string.IsNullOrWhiteSpace(machineGuid))
+            components["machineGuid"] = machineGuid;
 
         AddWmiComponent(components, "systemUuid",
             "SELECT UUID FROM Win32_ComputerSystemProduct", "UUID");
@@ -48,7 +48,7 @@ public static class HardwareFingerprintService
     {
         var machineName = Normalize(Environment.MachineName);
         if (machineName.StartsWith("ROCKONOLA-", StringComparison.OrdinalIgnoreCase))
-            return machineName;
+            machineName = machineName["ROCKONOLA-".Length..];
         return $"Rockonola-{machineName}";
     }
 
