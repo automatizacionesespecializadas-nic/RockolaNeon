@@ -636,13 +636,13 @@ sealed class MainForm : Form, IMessageFilter
                 else
                     _audio.Stop();
 
-                _startingQueueItem = null;
                 if (CurrentItem != null)
                     SavePlaybackSession();
                 HideVideoOutput();
                 RefreshDigitalSignageOutput(force: true);
             }
 
+            _startingQueueItem = null;
             if (_randomItem != null)
             {
                 WritePlaybackLog($"DETENIDA_POR_LICENCIA; origen=FREE; pista={_randomItem.Track.Title};");
@@ -1382,6 +1382,8 @@ sealed class MainForm : Form, IMessageFilter
 
     void StartQueue()
 {
+        _licenseStatus = LicenseRuntimeService.GetSnapshot(forceRefresh: true);
+        _lastLicenseRefreshUtc = DateTime.UtcNow;
         if (!_licenseStatus.AllowsPlayback)
         {
             _error = _licenseStatus.Message;
